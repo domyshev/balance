@@ -4,6 +4,7 @@ import ArrowForwardRounded from '@mui/icons-material/ArrowForwardRounded'
 import { Alert, Box, Button, Card, CardContent, CircularProgress, Stack, TextField, Typography } from '@mui/material'
 
 import { healthApi, useRequestCodeMutation, useVerifyCodeMutation } from '../../api/healthApi'
+import { appName } from '../../appName'
 import type { AppDispatch } from '../../store'
 
 function requestErrorMessage(error: unknown) {
@@ -68,7 +69,7 @@ export function LoginPage() {
           <Stack spacing={3}>
             <Box>
               <Typography color="primary" sx={{ fontWeight: 800, letterSpacing: '0.08em' }} variant="overline">
-                Health
+                {appName}
               </Typography>
               <Typography component="h1" variant="h2">Your training, privately organized.</Typography>
               <Typography color="text.secondary" sx={{ mt: 1 }}>

@@ -1,6 +1,6 @@
 {
   "appId": "com.domyshev.health",
-  "appName": "Health",
+  "appName": "Balance of Thoughts",
   "webDir": "dist",
   "ios": {
     "contentInset": "never",

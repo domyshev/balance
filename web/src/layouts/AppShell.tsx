@@ -53,6 +53,7 @@ import { resetUiState } from '../store'
 import { version } from '../../package.json'
 import { useThemeMode } from '../ThemeMode'
 import { HealthLogo } from '../components/HealthLogo'
+import { appName } from '../appName'
 
 interface AppShellProps {
   user: User
@@ -183,7 +184,7 @@ export function AppShell({ user, onLoggedOut }: AppShellProps) {
         <Toolbar sx={{ gap: { xs: 0, sm: 1.25 }, px: { xs: 1, sm: 3 }, position: 'relative', '& .header-action': { color: 'text.secondary', p: { xs: 0.25, sm: 1 }, '& svg': { fontSize: 20 } } }}>
           <Stack direction="row" spacing={1} sx={{ flexGrow: 1, alignItems: 'center' }}>
             <HealthLogo />
-            <Typography sx={{ display: { xs: 'none', sm: 'block' }, fontWeight: 850, letterSpacing: '-0.03em' }} variant="h6">Health</Typography>
+            <Typography sx={{ display: { xs: 'none', sm: 'block' }, fontWeight: 850, letterSpacing: '-0.03em' }} variant="h6">{appName}</Typography>
           </Stack>
           {(pathname === '/' || !pathname.startsWith('/activities/')) && <Box component="nav" aria-label="Breadcrumb" sx={{ position: 'absolute', left: '50%', transform: 'translateX(-50%)', display: 'flex', alignItems: 'center', gap: 0.5, fontSize: '1rem', fontWeight: 760, letterSpacing: '-0.04em', whiteSpace: 'nowrap' }}>
             <FavoriteBorderRounded titleAccess="Home" sx={{ fontSize: 'calc(1em + 8px)', color: 'primary.main', '@keyframes heart-pulse': { '0%, 9%, 18%, 33%, 42%, 51%, 66%, 75%, 84%, 93%, 100%': { transform: 'scale(1)' }, '4%, 13%, 22%, 37%, 46%, 55%, 70%, 79%, 88%, 97%': { transform: 'scale(1.22)' } }, '&:hover': { animation: 'heart-pulse 2.8s ease-in-out infinite' }, '@media (prefers-reduced-motion: reduce)': { '&:hover': { animation: 'none' } } }} />
@@ -240,7 +241,7 @@ export function AppShell({ user, onLoggedOut }: AppShellProps) {
       </AppBar>
 
       <Dialog fullWidth maxWidth="xs" onClose={() => setAboutOpen(false)} open={aboutOpen}>
-        <DialogTitle>About Health<IconButton className="quiet-red-action" aria-label="Close about" onClick={() => setAboutOpen(false)} sx={{ position: 'absolute', right: 12, top: 12 }}><CloseRounded /></IconButton></DialogTitle>
+        <DialogTitle sx={{ pr: 7 }}>About {appName}<IconButton className="quiet-red-action" aria-label="Close about" onClick={() => setAboutOpen(false)} sx={{ position: 'absolute', right: 12, top: 12 }}><CloseRounded /></IconButton></DialogTitle>
         <DialogContent>
           <Stack spacing={2}>
             <HealthLogo size={56} />

@@ -45,7 +45,7 @@ const baseQuery: BaseQueryFn<QueryArgs, unknown, QueryError> = async ({ url, met
     return {
       error: {
         status: 0,
-        data: { code: 'network_error', message: 'Unable to reach Health.' },
+        data: { code: 'network_error', message: 'Unable to reach the server.' },
       },
     }
   }

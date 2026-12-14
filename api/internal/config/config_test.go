@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-func TestLoadUsesHealthSenderName(t *testing.T) {
+func TestLoadUsesAppSenderName(t *testing.T) {
 	t.Setenv("HEALTH_HUB_DATABASE_URL", "postgresql://db/health")
 	t.Setenv("AUTH_SECRET", "01234567890123456789012345678901")
 	t.Setenv("AUTH_ALLOWED_EMAILS", "user@example.com")
@@ -18,7 +18,7 @@ func TestLoadUsesHealthSenderName(t *testing.T) {
 		t.Fatal(err)
 	}
 	from, err := mail.ParseAddress(cfg.EmailFrom)
-	if err != nil || from.Name != "Health" || from.Address != "login@example.com" {
+	if err != nil || from.Name != "Balance of Thoughts" || from.Address != "login@example.com" {
 		t.Fatalf("unexpected sender: %q (%v)", cfg.EmailFrom, err)
 	}
 }
