@@ -66,12 +66,241 @@ paths:
   /v1/me:
     get:
       operationId: currentUser
+      security: [{sessionCookie: []}, {apiToken: []}]
+      x-api-token-scope: "read"
       responses:
         "200": {description: Current user, content: {application/json: {schema: {$ref: "#/components/schemas/User"}}}}
         "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {description: Insufficient API token permission or invalid origin}
+  /v1/api-tokens:
+    get:
+      operationId: listAPITokens
+      description: Requires a browser session. Returns metadata without token credentials.
+      responses:
+        "200": {description: Current user's tokens, content: {application/json: {schema: {$ref: "#/components/schemas/APITokenList"}}}}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "503": {$ref: "#/components/responses/ServiceUnavailable"}
+    post:
+      operationId: createAPIToken
+      description: Requires a browser session. The token credential is returned only once.
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/APITokenInput"}}}}
+      responses:
+        "201": {description: Token created, content: {application/json: {schema: {$ref: "#/components/schemas/CreatedAPIToken"}}}}
+        "400": {$ref: "#/components/responses/InvalidRequest"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {$ref: "#/components/responses/InvalidOrigin"}
+        "503": {$ref: "#/components/responses/ServiceUnavailable"}
+  /v1/api-tokens/{id}:
+    parameters:
+      - {$ref: "#/components/parameters/JournalID"}
+    delete:
+      operationId: revokeAPIToken
+      description: Requires a browser session. Revocation immediately blocks future requests.
+      responses:
+        "204": {description: Token revoked}
+        "400": {$ref: "#/components/responses/InvalidRequest"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {$ref: "#/components/responses/InvalidOrigin"}
+        "404": {description: Token not found}
+        "503": {$ref: "#/components/responses/ServiceUnavailable"}
+  /v1/food-catalog:
+    get:
+      operationId: listFoodCatalog
+      security: [{sessionCookie: []}, {apiToken: []}]
+      x-api-token-scope: "read"
+      parameters:
+        - {$ref: "#/components/parameters/JournalSearch"}
+        - {$ref: "#/components/parameters/JournalLimit"}
+        - {$ref: "#/components/parameters/JournalOffset"}
+      responses:
+        "200": {description: Current page, content: {application/json: {schema: {$ref: "#/components/schemas/FoodCatalogList"}}}}
+        "400": {$ref: "#/components/responses/InvalidRequest"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "503": {$ref: "#/components/responses/ServiceUnavailable"}
+        "403": {description: Insufficient API token permission or invalid origin}
+    post:
+      operationId: createCatalogItem
+      security: [{sessionCookie: []}, {apiToken: []}]
+      x-api-token-scope: "journal:write"
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/FoodCatalogInput"}}}}
+      responses:
+        "201": {description: Created, content: {application/json: {schema: {$ref: "#/components/schemas/FoodCatalogItem"}}}}
+        "400": {$ref: "#/components/responses/InvalidRequest"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {description: Insufficient API token permission or invalid origin}
+        "503": {$ref: "#/components/responses/ServiceUnavailable"}
+  /v1/food-catalog/{id}:
+    parameters:
+      - {$ref: "#/components/parameters/JournalID"}
+    get:
+      operationId: getCatalogItem
+      security: [{sessionCookie: []}, {apiToken: []}]
+      x-api-token-scope: "read"
+      responses:
+        "200": {description: Record, content: {application/json: {schema: {$ref: "#/components/schemas/FoodCatalogItem"}}}}
+        "400": {$ref: "#/components/responses/InvalidRequest"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "404": {description: Record not found}
+        "503": {$ref: "#/components/responses/ServiceUnavailable"}
+        "403": {description: Insufficient API token permission or invalid origin}
+    put:
+      operationId: replaceCatalogItem
+      security: [{sessionCookie: []}, {apiToken: []}]
+      x-api-token-scope: "journal:write"
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/FoodCatalogInput"}}}}
+      responses:
+        "200": {description: Replaced, content: {application/json: {schema: {$ref: "#/components/schemas/FoodCatalogItem"}}}}
+        "400": {$ref: "#/components/responses/InvalidRequest"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {description: Insufficient API token permission or invalid origin}
+        "404": {description: Record not found}
+        "503": {$ref: "#/components/responses/ServiceUnavailable"}
+    delete:
+      operationId: deleteCatalogItem
+      security: [{sessionCookie: []}, {apiToken: []}]
+      x-api-token-scope: "journal:write"
+      responses:
+        "204": {description: Deleted}
+        "400": {$ref: "#/components/responses/InvalidRequest"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {description: Insufficient API token permission or invalid origin}
+        "404": {description: Record not found}
+        "503": {$ref: "#/components/responses/ServiceUnavailable"}
+  /v1/meals:
+    get:
+      operationId: listMeals
+      security: [{sessionCookie: []}, {apiToken: []}]
+      x-api-token-scope: "read"
+      parameters:
+        - {$ref: "#/components/parameters/JournalFrom"}
+        - {$ref: "#/components/parameters/JournalBefore"}
+        - {$ref: "#/components/parameters/JournalLimit"}
+        - {$ref: "#/components/parameters/JournalOffset"}
+      responses:
+        "200": {description: Current page, content: {application/json: {schema: {$ref: "#/components/schemas/MealList"}}}}
+        "400": {$ref: "#/components/responses/InvalidRequest"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "503": {$ref: "#/components/responses/ServiceUnavailable"}
+        "403": {description: Insufficient API token permission or invalid origin}
+    post:
+      operationId: createMeal
+      security: [{sessionCookie: []}, {apiToken: []}]
+      x-api-token-scope: "journal:write"
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/MealInput"}}}}
+      responses:
+        "201": {description: Created, content: {application/json: {schema: {$ref: "#/components/schemas/Meal"}}}}
+        "400": {$ref: "#/components/responses/InvalidRequest"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {description: Insufficient API token permission or invalid origin}
+        "503": {$ref: "#/components/responses/ServiceUnavailable"}
+  /v1/meals/{id}:
+    parameters:
+      - {$ref: "#/components/parameters/JournalID"}
+    get:
+      operationId: getMeal
+      security: [{sessionCookie: []}, {apiToken: []}]
+      x-api-token-scope: "read"
+      responses:
+        "200": {description: Record, content: {application/json: {schema: {$ref: "#/components/schemas/Meal"}}}}
+        "400": {$ref: "#/components/responses/InvalidRequest"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "404": {description: Record not found}
+        "503": {$ref: "#/components/responses/ServiceUnavailable"}
+        "403": {description: Insufficient API token permission or invalid origin}
+    put:
+      operationId: replaceMeal
+      security: [{sessionCookie: []}, {apiToken: []}]
+      x-api-token-scope: "journal:write"
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/MealInput"}}}}
+      responses:
+        "200": {description: Replaced, content: {application/json: {schema: {$ref: "#/components/schemas/Meal"}}}}
+        "400": {$ref: "#/components/responses/InvalidRequest"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {description: Insufficient API token permission or invalid origin}
+        "404": {description: Record not found}
+        "503": {$ref: "#/components/responses/ServiceUnavailable"}
+    delete:
+      operationId: deleteMeal
+      security: [{sessionCookie: []}, {apiToken: []}]
+      x-api-token-scope: "journal:write"
+      responses:
+        "204": {description: Deleted}
+        "400": {$ref: "#/components/responses/InvalidRequest"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {description: Insufficient API token permission or invalid origin}
+        "404": {description: Record not found}
+        "503": {$ref: "#/components/responses/ServiceUnavailable"}
+  /v1/weigh-ins:
+    get:
+      operationId: listWeighIns
+      security: [{sessionCookie: []}, {apiToken: []}]
+      x-api-token-scope: "read"
+      parameters:
+        - {$ref: "#/components/parameters/JournalFrom"}
+        - {$ref: "#/components/parameters/JournalBefore"}
+        - {$ref: "#/components/parameters/JournalLimit"}
+        - {$ref: "#/components/parameters/JournalOffset"}
+      responses:
+        "200": {description: Current page, content: {application/json: {schema: {$ref: "#/components/schemas/WeighInList"}}}}
+        "400": {$ref: "#/components/responses/InvalidRequest"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "503": {$ref: "#/components/responses/ServiceUnavailable"}
+        "403": {description: Insufficient API token permission or invalid origin}
+    post:
+      operationId: createWeighIn
+      security: [{sessionCookie: []}, {apiToken: []}]
+      x-api-token-scope: "journal:write"
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/WeighInInput"}}}}
+      responses:
+        "200": {description: Previously saved event, content: {application/json: {schema: {$ref: "#/components/schemas/WeighIn"}}}}
+        "201": {description: Created, content: {application/json: {schema: {$ref: "#/components/schemas/WeighIn"}}}}
+        "400": {$ref: "#/components/responses/InvalidRequest"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {description: Insufficient API token permission or invalid origin}
+        "503": {$ref: "#/components/responses/ServiceUnavailable"}
+  /v1/weigh-ins/{id}:
+    parameters:
+      - {$ref: "#/components/parameters/JournalID"}
+    get:
+      operationId: getWeighIn
+      security: [{sessionCookie: []}, {apiToken: []}]
+      x-api-token-scope: "read"
+      responses:
+        "200": {description: Record, content: {application/json: {schema: {$ref: "#/components/schemas/WeighIn"}}}}
+        "400": {$ref: "#/components/responses/InvalidRequest"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "404": {description: Record not found}
+        "503": {$ref: "#/components/responses/ServiceUnavailable"}
+        "403": {description: Insufficient API token permission or invalid origin}
+    delete:
+      operationId: deleteWeighIn
+      security: [{sessionCookie: []}, {apiToken: []}]
+      x-api-token-scope: "journal:write"
+      responses:
+        "204": {description: Deleted}
+        "400": {$ref: "#/components/responses/InvalidRequest"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {description: Insufficient API token permission or invalid origin}
+        "404": {description: Record not found}
+        "503": {$ref: "#/components/responses/ServiceUnavailable"}
+  /v1/integrations/home-assistant/weigh-ins:
+    post:
+      operationId: ingestWeighIn
+      security: [{apiToken: []}]
+      x-api-token-scope: "weigh_ins:ingest"
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/WeighInIngestInput"}}}}
+      responses:
+        "200": {description: Previously saved event, content: {application/json: {schema: {$ref: "#/components/schemas/WeighIn"}}}}
+        "201": {description: Recorded, content: {application/json: {schema: {$ref: "#/components/schemas/WeighIn"}}}}
+        "400": {$ref: "#/components/responses/InvalidRequest"}
+        "401": {description: Invalid ingest token}
+        "403": {description: Insufficient API token permission or invalid origin}
+        "503": {$ref: "#/components/responses/ServiceUnavailable"}
   /v1/help-notes:
     get:
       operationId: listHelpNotes
+      security: [{sessionCookie: []}, {apiToken: []}]
+      x-api-token-scope: "read"
       responses:
         "200":
           description: Current user's notes, newest first.
@@ -84,6 +313,7 @@ paths:
                   items: {type: array, items: {$ref: "#/components/schemas/HelpNote"}}
         "401": {$ref: "#/components/responses/Unauthenticated"}
         "503": {$ref: "#/components/responses/ServiceUnavailable"}
+        "403": {description: Insufficient API token permission or invalid origin}
     post:
       operationId: createHelpNote
       requestBody:
@@ -130,6 +360,8 @@ paths:
   /v1/activities:
     get:
       operationId: listActivities
+      security: [{sessionCookie: []}, {apiToken: []}]
+      x-api-token-scope: "read"
       parameters:
         - {name: type, in: query, description: "Comma-separated activity types to include; omit to include all types.", schema: {type: string, pattern: "^(running|cycling|walking|swimming|strength|cardio|elliptical|other)(,(running|cycling|walking|swimming|strength|cardio|elliptical|other))*$"}}
         - {name: cursor, in: query, schema: {type: string}}
@@ -137,47 +369,63 @@ paths:
       responses:
         "200": {description: Activity page, content: {application/json: {schema: {$ref: "#/components/schemas/ActivityPage"}}}}
         "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {description: Insufficient API token permission or invalid origin}
   /v1/activities/{activityId}:
     get:
       operationId: getActivity
+      security: [{sessionCookie: []}, {apiToken: []}]
+      x-api-token-scope: "read"
       parameters:
         - {$ref: "#/components/parameters/ActivityId"}
       responses:
         "200": {description: Activity, content: {application/json: {schema: {$ref: "#/components/schemas/Activity"}}}}
         "404": {$ref: "#/components/responses/NotFound"}
+        "403": {description: Insufficient API token permission or invalid origin}
   /v1/activities/{activityId}/laps:
     get:
       operationId: listSwimLaps
+      security: [{sessionCookie: []}, {apiToken: []}]
+      x-api-token-scope: "read"
       parameters:
         - {$ref: "#/components/parameters/ActivityId"}
       responses:
         "200": {description: Swim laps, content: {application/json: {schema: {$ref: "#/components/schemas/SwimLapList"}}}}
         "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {description: Insufficient API token permission or invalid origin}
   /v1/activities/{activityId}/swim-lengths:
     get:
       operationId: listSwimLengths
+      security: [{sessionCookie: []}, {apiToken: []}]
+      x-api-token-scope: "read"
       parameters:
         - {$ref: "#/components/parameters/ActivityId"}
       responses:
         "200": {description: Swim lengths, content: {application/json: {schema: {$ref: "#/components/schemas/SwimLengthList"}}}}
         "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {description: Insufficient API token permission or invalid origin}
   /v1/daily-health:
     get:
       operationId: listDailyHealth
+      security: [{sessionCookie: []}, {apiToken: []}]
+      x-api-token-scope: "read"
       parameters:
         - {name: from, in: query, required: true, schema: {type: string, format: date}}
         - {name: to, in: query, required: true, schema: {type: string, format: date}}
       responses:
         "200": {description: Daily health range, content: {application/json: {schema: {$ref: "#/components/schemas/DailyHealthList"}}}}
         "400": {$ref: "#/components/responses/InvalidRequest"}
+        "403": {description: Insufficient API token permission or invalid origin}
   /v1/daily-health/{date}:
     get:
       operationId: getDailyHealth
+      security: [{sessionCookie: []}, {apiToken: []}]
+      x-api-token-scope: "read"
       parameters:
         - {name: date, in: path, required: true, schema: {type: string, format: date}}
       responses:
         "200": {description: Daily health, content: {application/json: {schema: {$ref: "#/components/schemas/DailyHealth"}}}}
         "404": {$ref: "#/components/responses/NotFound"}
+        "403": {description: Insufficient API token permission or invalid origin}
   /v1/sync-runs:
     post:
       operationId: startSync
@@ -225,11 +473,20 @@ paths:
         "401": {$ref: "#/components/responses/InvalidChallenge"}
 components:
   securitySchemes:
+    apiToken:
+      type: http
+      scheme: bearer
     sessionCookie:
       type: apiKey
       in: cookie
       name: __Host-health_hub_session
   parameters:
+    JournalID: {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    JournalSearch: {name: q, in: query, schema: {type: string, maxLength: 200}}
+    JournalLimit: {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 50}}
+    JournalOffset: {name: offset, in: query, schema: {type: integer, minimum: 0, maximum: 2147483647, default: 0}}
+    JournalFrom: {name: from, in: query, description: Inclusive lower bound., schema: {type: string, format: date-time}}
+    JournalBefore: {name: before, in: query, description: Exclusive upper bound., schema: {type: string, format: date-time}}
     ActivityId:
       name: activityId
       in: path
@@ -246,6 +503,221 @@ components:
     Conflict: {description: Operation conflicts with current state, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
     ServiceUnavailable: {description: Service unavailable, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
   schemas:
+    APITokenScope:
+      type: string
+      enum: [read, "journal:write", "weigh_ins:ingest"]
+    APITokenInput:
+      type: object
+      additionalProperties: false
+      required: [name, scopes, expiresInDays]
+      properties:
+        name: {type: string, minLength: 1, maxLength: 100}
+        scopes: {type: array, minItems: 1, maxItems: 3, uniqueItems: true, items: {$ref: "#/components/schemas/APITokenScope"}}
+        expiresInDays: {type: integer, minimum: 1, maximum: 365}
+    APIToken:
+      type: object
+      required: [id, name, scopes, createdAt, expiresAt]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        scopes: {type: array, items: {$ref: "#/components/schemas/APITokenScope"}}
+        createdAt: {type: string, format: date-time}
+        expiresAt: {type: string, format: date-time}
+    CreatedAPIToken:
+      allOf:
+        - {$ref: "#/components/schemas/APIToken"}
+        - type: object
+          required: [token]
+          properties:
+            token: {type: string, description: API credential shown only at creation.}
+    APITokenList:
+      type: object
+      required: [items]
+      properties:
+        items: {type: array, items: {$ref: "#/components/schemas/APIToken"}}
+    Quantity:
+      type: object
+      additionalProperties: false
+      required: [amount, unit]
+      properties:
+        amount: {type: number, minimum: 0.000001, maximum: 1000000}
+        unit: {type: string, enum: [g, ml, piece, serving]}
+    FoodEnergy:
+      type: object
+      additionalProperties: false
+      required: [amount, unit, kcal]
+      properties:
+        amount: {type: number, minimum: 0.000001, maximum: 1000000}
+        unit: {type: string, enum: [g, ml, piece, serving]}
+        kcal: {type: number, minimum: 0, maximum: 1000000}
+    FoodCalories:
+      type: object
+      additionalProperties: false
+      required: [knownKcal, complete]
+      properties:
+        knownKcal: {type: number, minimum: 0}
+        complete: {type: boolean, description: False if any calories in this portion or meal are unknown.}
+    SimpleFoodInput:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name: {type: string, minLength: 1, maxLength: 200}
+        energy: {$ref: "#/components/schemas/FoodEnergy"}
+    IngredientInput:
+      type: object
+      description: Exactly one of catalogItemId (a simple food) or food (a one-time ingredient) is required.
+      additionalProperties: false
+      required: [quantity]
+      properties:
+        quantity: {$ref: "#/components/schemas/Quantity"}
+        catalogItemId: {type: string, format: uuid}
+        food: {$ref: "#/components/schemas/SimpleFoodInput"}
+    RecipeInput:
+      type: object
+      additionalProperties: false
+      required: [yield, ingredients]
+      properties:
+        yield: {$ref: "#/components/schemas/Quantity"}
+        ingredients: {type: array, minItems: 1, maxItems: 50, items: {$ref: "#/components/schemas/IngredientInput"}}
+    FoodInput:
+      type: object
+      description: Supply recipe for a dish with ingredients. Energy is calculated when recipe is present.
+      additionalProperties: false
+      required: [name]
+      properties:
+        name: {type: string, minLength: 1, maxLength: 200}
+        energy: {$ref: "#/components/schemas/FoodEnergy"}
+        recipe: {$ref: "#/components/schemas/RecipeInput"}
+    FoodCatalogInput:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name: {type: string, minLength: 1, maxLength: 200}
+        shared: {type: boolean, default: false}
+        energy: {$ref: "#/components/schemas/FoodEnergy"}
+        recipe: {$ref: "#/components/schemas/RecipeInput"}
+    MealItemInput:
+      type: object
+      description: Exactly one of catalogItemId or food is required.
+      additionalProperties: false
+      required: [quantity]
+      properties:
+        quantity: {$ref: "#/components/schemas/Quantity"}
+        catalogItemId: {type: string, format: uuid}
+        food: {$ref: "#/components/schemas/FoodInput"}
+    MealInput:
+      type: object
+      additionalProperties: false
+      required: [eatenAt, items]
+      properties:
+        eatenAt: {type: string, format: date-time}
+        name: {type: string, maxLength: 200}
+        items: {type: array, minItems: 1, maxItems: 50, items: {$ref: "#/components/schemas/MealItemInput"}}
+    FoodPortion:
+      type: object
+      additionalProperties: false
+      required: [food, quantity, calories]
+      properties:
+        food: {$ref: "#/components/schemas/FoodSnapshot"}
+        quantity: {$ref: "#/components/schemas/Quantity"}
+        calories: {$ref: "#/components/schemas/FoodCalories"}
+        catalogItemId: {type: string, format: uuid, description: Historical reference that can outlive the catalog item.}
+    RecipeSnapshot:
+      type: object
+      additionalProperties: false
+      required: [yield, ingredients]
+      properties:
+        yield: {$ref: "#/components/schemas/Quantity"}
+        ingredients: {type: array, items: {$ref: "#/components/schemas/FoodPortion"}}
+    FoodSnapshot:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name: {type: string}
+        energy: {$ref: "#/components/schemas/FoodEnergy"}
+        recipe: {$ref: "#/components/schemas/RecipeSnapshot"}
+    FoodCatalogItem:
+      type: object
+      additionalProperties: false
+      required: [id, name, owned, shared]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        owned: {type: boolean}
+        shared: {type: boolean}
+        energy: {$ref: "#/components/schemas/FoodEnergy"}
+        recipe: {$ref: "#/components/schemas/RecipeSnapshot"}
+    FoodCatalogList:
+      type: object
+      required: [items]
+      properties:
+        items: {type: array, items: {$ref: "#/components/schemas/FoodCatalogItem"}}
+    Meal:
+      type: object
+      additionalProperties: false
+      required: [id, name, eatenAt, items, calories]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        eatenAt: {type: string, format: date-time}
+        items: {type: array, items: {$ref: "#/components/schemas/FoodPortion"}}
+        calories: {$ref: "#/components/schemas/FoodCalories"}
+    MealList:
+      type: object
+      required: [items]
+      properties:
+        items: {type: array, items: {$ref: "#/components/schemas/Meal"}}
+    BodyComposition:
+      type: object
+      additionalProperties: false
+      properties:
+        impedanceOhm: {type: number, minimum: 0, maximum: 100000}
+        bodyFatPercent: {type: number, minimum: 0, maximum: 100}
+        bodyWaterPercent: {type: number, minimum: 0, maximum: 100}
+        proteinPercent: {type: number, minimum: 0, maximum: 100}
+        muscleMassKg: {type: number, minimum: 0, maximum: 1000}
+        boneMassKg: {type: number, minimum: 0, maximum: 1000}
+        bmi: {type: number, minimum: 0, maximum: 1000}
+        visceralFatRating: {type: number, minimum: 0, maximum: 1000}
+        basalMetabolismKcal: {type: number, minimum: 0, maximum: 100000}
+    WeighInInput:
+      type: object
+      additionalProperties: false
+      required: [measuredAt, weightKg]
+      properties:
+        measuredAt: {type: string, format: date-time}
+        weightKg: {type: number, exclusiveMinimum: 0, maximum: 1000}
+        composition: {$ref: "#/components/schemas/BodyComposition"}
+        source: {type: string, enum: [manual, home_assistant], default: manual}
+        sourceEventId: {type: string, minLength: 1, maxLength: 200, description: Required for Home Assistant events only.}
+    WeighInIngestInput:
+      type: object
+      additionalProperties: false
+      required: [measuredAt, weightKg, sourceEventId]
+      properties:
+        measuredAt: {type: string, format: date-time}
+        weightKg: {type: number, exclusiveMinimum: 0, maximum: 1000}
+        composition: {$ref: "#/components/schemas/BodyComposition"}
+        sourceEventId: {type: string, minLength: 1, maxLength: 200}
+    WeighIn:
+      type: object
+      additionalProperties: false
+      required: [id, measuredAt, weightKg, composition, source]
+      properties:
+        id: {type: string, format: uuid}
+        measuredAt: {type: string, format: date-time}
+        weightKg: {type: number}
+        composition: {$ref: "#/components/schemas/BodyComposition"}
+        source: {type: string, enum: [manual, home_assistant]}
+        sourceEventId: {type: string}
+    WeighInList:
+      type: object
+      required: [items]
+      properties:
+        items: {type: array, items: {$ref: "#/components/schemas/WeighIn"}}
     HelpNote:
       type: object
       required: [id, note, createdAt]

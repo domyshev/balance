@@ -1,5 +1,8 @@
 # Go API and passwordless authentication
 
+External clients can use [personal API tokens](api-tokens.md) for scoped access,
+including recording meals and importing weigh-ins.
+
 The Go service in `api/` exposes the stable `/v1` contract documented in [`openapi.yaml`](openapi.yaml). It owns Health users, passwordless login codes, browser sessions, and authorization. It reads normalized health data from PostgreSQL and never reads Garmin OAuth tokens or raw Garmin payloads.
 
 ## Build and test

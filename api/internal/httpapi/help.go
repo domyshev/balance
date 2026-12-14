@@ -14,7 +14,7 @@ func (s *Server) handleHelpNotes(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	userID := userFromContext(r.Context()).ID
-	if r.Method == http.MethodGet {
+	if r.Method == http.MethodGet || r.Method == http.MethodHead {
 		items, err := repo.ListHelpNotes(r.Context(), userID)
 		if err != nil {
 			s.serviceUnavailable(w, r)

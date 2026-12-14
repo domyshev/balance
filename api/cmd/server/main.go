@@ -72,6 +72,7 @@ func main() {
 		AllowedOrigins:   cfg.AllowedOrigins,
 		TrustedProxies:   cfg.TrustedProxies,
 		RequestBodyLimit: 1 << 20,
+		APITokens:        store,
 	}).Handler()
 	if directory := os.Getenv("STATIC_DIR"); directory != "" {
 		handler = httpapi.WithFrontend(directory, handler)

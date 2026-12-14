@@ -42,6 +42,9 @@ The Go service provides:
 
 See [`docs/go-api.md`](docs/go-api.md) for configuration and deployment and [`docs/openapi.yaml`](docs/openapi.yaml) for the public contract.
 
+See [the food and weigh-in journal](docs/journal.md) for the catalog, recipes,
+personal meals, and Home Assistant scale ingestion.
+
 ## Web dashboard
 
 The browser client uses only same-origin `/v1` requests with the API-managed HttpOnly session cookie. It includes passwordless login, a responsive activity list with persisted UI filtering and cursor pagination, Garmin connect/reconnect with in-memory MFA state, manual sync polling, and server-side logout.

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/domyshev-labs/health-hub/api/internal/auth"
 	"github.com/domyshev-labs/health-hub/api/internal/health"
 	"github.com/domyshev-labs/health-hub/api/internal/importer"
 )
@@ -17,12 +18,12 @@ import (
 func (s *Server) registerHealthRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /v1/activity-field-settings", s.requireAuth(http.HandlerFunc(s.handleGetActivityFieldSettings)))
 	mux.Handle("POST /v1/activity-field-settings", s.requireAuth(http.HandlerFunc(s.handleSaveActivityFieldSettings)))
-	mux.Handle("GET /v1/activities", s.requireAuth(http.HandlerFunc(s.handleListActivities)))
-	mux.Handle("GET /v1/activities/{activityId}", s.requireAuth(http.HandlerFunc(s.handleGetActivity)))
-	mux.Handle("GET /v1/activities/{activityId}/laps", s.requireAuth(http.HandlerFunc(s.handleListSwimLaps)))
-	mux.Handle("GET /v1/activities/{activityId}/swim-lengths", s.requireAuth(http.HandlerFunc(s.handleListSwimLengths)))
-	mux.Handle("GET /v1/daily-health/{date}", s.requireAuth(http.HandlerFunc(s.handleGetDailyHealth)))
-	mux.Handle("GET /v1/daily-health", s.requireAuth(http.HandlerFunc(s.handleListDailyHealth)))
+	mux.Handle("GET /v1/activities", s.requireTokenOrSession(auth.ScopeRead, http.HandlerFunc(s.handleListActivities)))
+	mux.Handle("GET /v1/activities/{activityId}", s.requireTokenOrSession(auth.ScopeRead, http.HandlerFunc(s.handleGetActivity)))
+	mux.Handle("GET /v1/activities/{activityId}/laps", s.requireTokenOrSession(auth.ScopeRead, http.HandlerFunc(s.handleListSwimLaps)))
+	mux.Handle("GET /v1/activities/{activityId}/swim-lengths", s.requireTokenOrSession(auth.ScopeRead, http.HandlerFunc(s.handleListSwimLengths)))
+	mux.Handle("GET /v1/daily-health/{date}", s.requireTokenOrSession(auth.ScopeRead, http.HandlerFunc(s.handleGetDailyHealth)))
+	mux.Handle("GET /v1/daily-health", s.requireTokenOrSession(auth.ScopeRead, http.HandlerFunc(s.handleListDailyHealth)))
 	mux.Handle("GET /v1/integrations/garmin", s.requireAuth(http.HandlerFunc(s.handleGetGarminConnection)))
 	mux.Handle("POST /v1/integrations/garmin/connect", s.requireAuth(http.HandlerFunc(s.handleConnectGarmin)))
 	mux.Handle("POST /v1/integrations/garmin/challenges/{challengeId}/verify", s.requireAuth(http.HandlerFunc(s.handleVerifyGarminMFA)))

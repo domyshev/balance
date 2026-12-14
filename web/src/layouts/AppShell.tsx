@@ -5,6 +5,7 @@ import GarminIcon from '@mui/icons-material/WatchRounded'
 import LogoutRounded from '@mui/icons-material/LogoutRounded'
 import MenuRounded from '@mui/icons-material/MenuRounded'
 import InfoOutlined from '@mui/icons-material/InfoOutlined'
+import KeyRounded from '@mui/icons-material/KeyRounded'
 import CloseRounded from '@mui/icons-material/CloseRounded'
 import LightModeRounded from '@mui/icons-material/LightModeRounded'
 import DarkModeRounded from '@mui/icons-material/DarkModeRounded'
@@ -46,6 +47,7 @@ import {
   type User,
 } from '../api/healthApi'
 import { ActivitiesPage } from '../features/activities/ActivitiesPage'
+import { ApiTokensDialog } from '../features/apiTokens/ApiTokensDialog'
 import { ActivityDetailsPage } from '../features/activities/ActivityDetailsPage'
 import { GarminDrawer } from '../features/garmin/GarminDrawer'
 import type { AppDispatch } from '../store'
@@ -79,6 +81,7 @@ export function AppShell({ user, onLoggedOut }: AppShellProps) {
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null)
   const [aboutOpen, setAboutOpen] = useState(false)
+  const [apiTokensOpen, setApiTokensOpen] = useState(false)
   const [helpStatisticsOpen, setHelpStatisticsOpen] = useState(false)
   const [syncRunId, setSyncRunId] = useState<string>()
   const [syncPending, setSyncPending] = useState(false)
@@ -228,6 +231,9 @@ export function AppShell({ user, onLoggedOut }: AppShellProps) {
               </ToggleButtonGroup>
             </Box>
             <Divider />
+            <MenuItem onClick={() => { setMenuAnchor(null); setApiTokensOpen(true) }}>
+              <ListItemIcon><KeyRounded /></ListItemIcon><ListItemText>API tokens</ListItemText>
+            </MenuItem>
             <MenuItem onClick={() => { setMenuAnchor(null); setAboutOpen(true) }}>
               <ListItemIcon><InfoOutlined /></ListItemIcon><ListItemText>About…</ListItemText>
               <Typography color="text.secondary" variant="body2">{version}</Typography>
@@ -239,6 +245,8 @@ export function AppShell({ user, onLoggedOut }: AppShellProps) {
           </Menu>
         </Toolbar>
       </AppBar>
+
+      {apiTokensOpen && <ApiTokensDialog onClose={() => setApiTokensOpen(false)} />}
 
       <Dialog fullWidth maxWidth="xs" onClose={() => setAboutOpen(false)} open={aboutOpen}>
         <DialogTitle sx={{ pr: 7 }}>About {appName}<IconButton className="quiet-red-action" aria-label="Close about" onClick={() => setAboutOpen(false)} sx={{ position: 'absolute', right: 12, top: 12 }}><CloseRounded /></IconButton></DialogTitle>

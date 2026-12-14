@@ -40,6 +40,7 @@ type ServerConfig struct {
 	AllowedOrigins   map[string]struct{}
 	TrustedProxies   []netip.Prefix
 	RequestBodyLimit int64
+	APITokens        auth.APITokenRepository
 }
 
 type Server struct {
@@ -53,6 +54,7 @@ type Server struct {
 	allowedOrigins   map[string]struct{}
 	trustedProxies   []netip.Prefix
 	requestBodyLimit int64
+	apiTokens        auth.APITokenRepository
 	handler          http.Handler
 }
 
@@ -83,6 +85,7 @@ func NewServer(cfg ServerConfig) *Server {
 		allowedOrigins:   cfg.AllowedOrigins,
 		trustedProxies:   cfg.TrustedProxies,
 		requestBodyLimit: cfg.RequestBodyLimit,
+		apiTokens:        cfg.APITokens,
 	}
 	server.handler = server.routes()
 	return server
@@ -99,10 +102,14 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("POST /v1/auth/request-code", s.handleRequestCode)
 	mux.HandleFunc("POST /v1/auth/verify-code", s.handleVerifyCode)
 	mux.Handle("POST /v1/auth/logout", s.requireAuth(http.HandlerFunc(s.handleLogout)))
-	mux.Handle("GET /v1/me", s.requireAuth(http.HandlerFunc(s.handleMe)))
-	mux.Handle("GET /v1/help-notes", s.requireAuth(http.HandlerFunc(s.handleHelpNotes)))
+	mux.Handle("GET /v1/me", s.requireTokenOrSession(auth.ScopeRead, http.HandlerFunc(s.handleMe)))
+	mux.Handle("GET /v1/help-notes", s.requireTokenOrSession(auth.ScopeRead, http.HandlerFunc(s.handleHelpNotes)))
 	mux.Handle("POST /v1/help-notes", s.requireAuth(http.HandlerFunc(s.handleHelpNotes)))
+	mux.Handle("GET /v1/api-tokens", s.requireAuth(http.HandlerFunc(s.handleAPITokens)))
+	mux.Handle("POST /v1/api-tokens", s.requireAuth(http.HandlerFunc(s.handleAPITokens)))
+	mux.Handle("DELETE /v1/api-tokens/{id}", s.requireAuth(http.HandlerFunc(s.handleAPITokens)))
 	s.registerHealthRoutes(mux)
+	s.registerJournalRoutes(mux)
 	return mux
 }
 
@@ -256,6 +263,9 @@ func (s *Server) expiredSessionCookie() *http.Cookie {
 }
 
 func (s *Server) requireAllowedOrigin(w http.ResponseWriter, r *http.Request) bool {
+	if authenticated, _ := r.Context().Value(apiTokenContextKey).(bool); authenticated {
+		return true
+	}
 	origin := r.Header.Get("Origin")
 	if origin == "" || !OriginAllowed(origin, s.allowedOrigins) {
 		s.writeError(w, r, http.StatusForbidden, "invalid_origin", "The request origin is not allowed")
@@ -346,8 +356,8 @@ func (s *Server) withCORS(next http.Handler) http.Handler {
 			w.Header().Set("Vary", "Origin")
 		}
 		if r.Method == http.MethodOptions {
-			w.Header().Set("Access-Control-Allow-Methods", "GET,POST,OPTIONS")
-			w.Header().Set("Access-Control-Allow-Headers", "Content-Type,X-Request-ID")
+			w.Header().Set("Access-Control-Allow-Methods", "GET,POST,PUT,DELETE,OPTIONS")
+			w.Header().Set("Access-Control-Allow-Headers", "Authorization,Content-Type,X-Request-ID")
 			w.WriteHeader(http.StatusNoContent)
 			return
 		}

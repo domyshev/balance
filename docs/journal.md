@@ -1,0 +1,89 @@
+# Food and weigh-in journal
+
+The Go API stores catalog entries, recipes, meals, and weigh-ins in PostgreSQL.
+Browser routes use the session cookie and require an allowed origin for writes.
+External clients can use [personal API tokens](api-tokens.md).
+See [OpenAPI](openapi.yaml) for request and response schemas.
+
+## Food catalog and meals
+
+- `/v1/food-catalog` lists and creates catalog entries. Use `q` to search by name.
+  An entry is private by default. Setting `shared` makes it readable by all
+  authenticated users. Only the owner can replace or delete it.
+- A simple item can be an individual ingredient or a packaged product with a
+  known calorie basis. A recipe instead has ingredients and a finished yield.
+  An ingredient can reference a simple catalog entry or contain its own inline
+  name and energy. Inline ingredients are saved only within the recipe.
+- `/v1/meals` lists and creates personal meals. A meal item takes either a
+  catalog ID or an inline food. An inline food can itself be a recipe.
+  The catalog and meal record routes accept `GET`, `PUT`, and `DELETE` by ID.
+  `PUT` replaces the record and uses the catalog values available at that time
+  for any IDs supplied in the request.
+- Saved portions retain the food name, calorie basis, and any recipe ingredients
+  as they were at the time of saving. Catalog changes and deletion leave those
+  records intact. A shared recipe includes ingredient values in its snapshot.
+  It omits the IDs of private catalog items.
+- Energy can be based on grams, milliliters, pieces, or servings. The recorded
+  quantity uses the same unit as the energy basis or the finished recipe yield.
+  A recipe is counted once, scaled to the amount eaten. The API returns
+  `calories.knownKcal` and `calories.complete`, so clients can distinguish a
+  subtotal from a complete total.
+
+For example, a soup recipe with a yield of 1,000 g can use a catalog carrot and
+a one-time portion of homemade stock:
+
+```json
+{
+  "name": "Vegetable soup",
+  "shared": false,
+  "recipe": {
+    "yield": { "amount": 1000, "unit": "g" },
+    "ingredients": [
+      {
+        "catalogItemId": "c1bdf4ab-1958-4b49-9fc9-a4eee36f327b",
+        "quantity": { "amount": 200, "unit": "g" }
+      },
+      {
+        "food": {
+          "name": "Homemade stock",
+          "energy": { "amount": 100, "unit": "ml", "kcal": 25 }
+        },
+        "quantity": { "amount": 500, "unit": "ml" }
+      }
+    ]
+  }
+}
+```
+
+Meals and weigh-ins can be filtered with an inclusive `from` and exclusive
+`before` RFC 3339 timestamp. To read a local calendar day, pass the timestamps
+for the start of that day and the next day in the relevant time zone. List
+routes support `limit` and `offset` and return an `items` array.
+
+## Weigh-ins and Home Assistant
+
+`/v1/weigh-ins` lists and creates personal weigh-ins. Individual records can be
+retrieved or deleted by ID. A weigh-in includes a measurement time and weight
+in kilograms. Body composition and impedance fields are optional.
+
+Create a personal API token with the `weigh_ins:ingest` permission and store it
+in Home Assistant's secret configuration. The ingestion route records events
+for the account that created the token.
+
+After a completed measurement, Home Assistant can send a JSON
+`POST /v1/integrations/home-assistant/weigh-ins` with
+`Authorization: Bearer <token>` and `Content-Type: application/json`.
+Send the time of the measurement and reuse the same event ID on retries.
+
+```json
+{
+  "measuredAt": "2026-12-14T07:10:00+01:00",
+  "sourceEventId": "bathroom-scale:2026-12-14T06:10:00Z",
+  "weightKg": 71.2,
+  "composition": { "impedanceOhm": 540, "bodyFatPercent": 19 }
+}
+```
+
+A new event returns `201`. A retry of a saved event returns `200` with the
+original record. Include only the composition values available for this
+measurement in Home Assistant.

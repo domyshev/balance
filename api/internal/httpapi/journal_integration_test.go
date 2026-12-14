@@ -1,0 +1,218 @@
+package httpapi_test
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"net/netip"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/domyshev-labs/health-hub/api/internal/auth"
+	"github.com/domyshev-labs/health-hub/api/internal/health"
+	"github.com/domyshev-labs/health-hub/api/internal/httpapi"
+	"github.com/domyshev-labs/health-hub/api/internal/postgres"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+func TestJournalWithPostgreSQL(t *testing.T) {
+	databaseURL := os.Getenv("HEALTH_HUB_TEST_DATABASE_URL")
+	if databaseURL == "" {
+		t.Skip("HEALTH_HUB_TEST_DATABASE_URL is not set")
+	}
+	ctx := context.Background()
+	admin, err := pgxpool.New(ctx, databaseURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer admin.Close()
+	_, file, _, _ := runtime.Caller(0)
+	if err := postgres.ApplyMigrations(ctx, admin, filepath.Join(filepath.Dir(file), "../../../migrations")); err != nil {
+		t.Fatal(err)
+	}
+	config, err := pgxpool.ParseConfig(databaseURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	config.AfterConnect = func(ctx context.Context, conn *pgx.Conn) error {
+		_, err := conn.Exec(ctx, "SET ROLE health_hub_api")
+		return err
+	}
+	pool, err := pgxpool.NewWithConfig(ctx, config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	store := postgres.New(pool)
+	ownerID, ownerCookie := journalSession(t, store, "owner")
+	_, otherCookie := journalSession(t, store, "other")
+	handler := httpapi.NewServer(httpapi.ServerConfig{
+		Auth:   auth.NewService(auth.ServiceConfig{Repository: store}),
+		Health: store, CookieName: "session", AllowedOrigins: map[string]struct{}{"https://health.example": {}},
+		APITokens: store,
+	}).Handler()
+
+	request := func(method, path, body string, cookie *http.Cookie, bearer string, status int, output any) {
+		t.Helper()
+		req := httptest.NewRequest(method, path, strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		if cookie != nil {
+			req.Header.Set("Origin", "https://health.example")
+			req.AddCookie(cookie)
+		}
+		if bearer != "" {
+			req.Header.Set("Authorization", "Bearer "+bearer)
+		}
+		res := httptest.NewRecorder()
+		handler.ServeHTTP(res, req)
+		if res.Code != status {
+			t.Fatalf("%s %s: got %d, want %d: %s", method, path, res.Code, status, res.Body)
+		}
+		if output != nil {
+			if err := json.Unmarshal(res.Body.Bytes(), output); err != nil {
+				t.Fatalf("decode %s: %v", res.Body, err)
+			}
+		}
+	}
+
+	type issuedToken struct {
+		auth.APIToken
+		Token string `json:"token"`
+	}
+	var mealWriter, reader, scale issuedToken
+	request("POST", "/v1/api-tokens", `{"name":"Meal logger","scopes":["journal:write"],"expiresInDays":30}`, otherCookie, "", 201, &mealWriter)
+	request("POST", "/v1/api-tokens", `{"name":"Read only","scopes":["read"],"expiresInDays":7}`, otherCookie, "", 201, &reader)
+	request("POST", "/v1/api-tokens", `{"name":"Scale","scopes":["weigh_ins:ingest"],"expiresInDays":365}`, ownerCookie, "", 201, &scale)
+	if !strings.HasPrefix(mealWriter.Token, "bt_") {
+		t.Fatal("creation did not return an API token")
+	}
+	var listed struct{ Items []issuedToken }
+	request("GET", "/v1/api-tokens", "", otherCookie, "", 200, &listed)
+	if len(listed.Items) != 2 || listed.Items[0].Token != "" || listed.Items[1].Token != "" {
+		t.Fatal("token listing omitted records or exposed credentials")
+	}
+	request("GET", "/v1/api-tokens", "", nil, mealWriter.Token, 401, nil)
+	request("POST", "/v1/api-tokens", `{"name":"Nested","scopes":["read"],"expiresInDays":1}`, nil, mealWriter.Token, 401, nil)
+	request("DELETE", "/v1/api-tokens/"+mealWriter.ID, "", ownerCookie, "", 404, nil)
+	var storedHash []byte
+	if err := admin.QueryRow(ctx, "SELECT token_hash FROM api_tokens WHERE id = $1", mealWriter.ID).Scan(&storedHash); err != nil ||
+		string(storedHash) != string(auth.APITokenHash(mealWriter.Token)) {
+		t.Fatal("API token expected to be stored as its digest")
+	}
+
+	var carrot, salt, soup health.CatalogItem
+	request("POST", "/v1/food-catalog", `{"name":"Carrot","shared":true,"energy":{"amount":100,"unit":"g","kcal":40}}`, ownerCookie, "", 201, &carrot)
+	request("POST", "/v1/food-catalog", `{"name":"Salt","energy":{"amount":1,"unit":"g","kcal":0}}`, ownerCookie, "", 201, &salt)
+	request("GET", "/v1/food-catalog/"+salt.ID, "", otherCookie, "", 404, nil)
+	request("PUT", "/v1/food-catalog/"+carrot.ID, `{"name":"Unauthorized edit"}`, otherCookie, "", 404, nil)
+
+	recipe := fmt.Sprintf(`{"name":"Soup","shared":true,"recipe":{"yield":{"amount":1000,"unit":"g"},"ingredients":[
+		{"catalogItemId":%q,"quantity":{"amount":200,"unit":"g"}},
+		{"food":{"name":"Homemade stock","energy":{"amount":50,"unit":"g","kcal":100}},"quantity":{"amount":50,"unit":"g"}},
+		{"catalogItemId":%q,"quantity":{"amount":1,"unit":"g"}}
+	]}}`, carrot.ID, salt.ID)
+	request("POST", "/v1/food-catalog", recipe, ownerCookie, "", 201, &soup)
+
+	var visible struct{ Items []health.CatalogItem }
+	request("GET", "/v1/food-catalog", "", otherCookie, "", 200, &visible)
+	var journalFoodCount int
+	for _, food := range visible.Items {
+		if food.ID == carrot.ID || food.ID == soup.ID {
+			journalFoodCount++
+		}
+		if food.ID == salt.ID || food.Name == "Homemade stock" {
+			t.Fatalf("unexpected catalog ingredient: %+v", food)
+		}
+	}
+	if journalFoodCount != 2 {
+		t.Fatal("shared products are missing")
+	}
+	var sharedSoup health.CatalogItem
+	request("GET", "/v1/food-catalog/"+soup.ID, "", otherCookie, "", 200, &sharedSoup)
+	if sharedSoup.Owned || sharedSoup.Recipe.Ingredients[1].Food.Name != "Homemade stock" ||
+		sharedSoup.Recipe.Ingredients[1].CatalogItemID != "" || sharedSoup.Recipe.Ingredients[2].CatalogItemID != "" {
+		t.Fatalf("incorrect recipe sharing: %+v", sharedSoup.Recipe)
+	}
+
+	mealBody := fmt.Sprintf(`{"eatenAt":"2026-12-14T13:00:00+01:00","name":"Lunch","items":[
+		{"catalogItemId":%q,"quantity":{"amount":100,"unit":"g"}},
+		{"catalogItemId":%q,"quantity":{"amount":250,"unit":"g"}},
+		{"food":{"name":"Coffee"},"quantity":{"amount":1,"unit":"serving"}},
+		{"food":{"name":"Fresh side","recipe":{"yield":{"amount":1,"unit":"serving"},"ingredients":[
+			{"food":{"name":"Parsley","energy":{"amount":10,"unit":"g","kcal":5}},"quantity":{"amount":10,"unit":"g"}}
+		]}},"quantity":{"amount":1,"unit":"serving"}}
+	]}`, carrot.ID, soup.ID)
+	var meal health.Meal
+	request("POST", "/v1/meals", mealBody, nil, reader.Token, 403, nil)
+	request("POST", "/v1/meals", mealBody, nil, scale.Token, 403, nil)
+	request("POST", "/v1/meals", mealBody, nil, mealWriter.Token, 201, &meal)
+	request("POST", "/v1/meals", mealBody, otherCookie, "invalid", 401, nil)
+	request("GET", "/v1/meals/"+meal.ID, "", nil, mealWriter.Token, 403, nil)
+	request("GET", "/v1/meals/"+meal.ID, "", nil, reader.Token, 200, nil)
+	if _, err := admin.Exec(ctx, "UPDATE api_tokens SET created_at = now() - interval '2 days', expires_at = now() - interval '1 day' WHERE id = $1", reader.ID); err != nil {
+		t.Fatal(err)
+	}
+	request("GET", "/v1/meals/"+meal.ID, "", nil, reader.Token, 401, nil)
+	request("DELETE", "/v1/api-tokens/"+mealWriter.ID, "", otherCookie, "", 204, nil)
+	request("POST", "/v1/meals", mealBody, nil, mealWriter.Token, 401, nil)
+	badMeal := strings.Replace(mealBody, `"amount":250,"unit":"g"`, `"amount":250,"unit":"ml"`, 1)
+	request("PUT", "/v1/meals/"+meal.ID, badMeal, otherCookie, "", 400, nil)
+	if meal.Calories.KnownKcal != 90 || meal.Calories.Complete || meal.Items[1].Calories.KnownKcal != 45 || meal.EatenAt.Hour() != 12 {
+		t.Fatalf("meal totals or time are incorrect: %+v", meal)
+	}
+	request("GET", "/v1/meals/"+meal.ID, "", ownerCookie, "", 404, nil)
+	request("DELETE", "/v1/meals/"+meal.ID, "", ownerCookie, "", 404, nil)
+	request("PUT", "/v1/food-catalog/"+carrot.ID, `{"name":"New carrot","shared":true,"energy":{"amount":100,"unit":"g","kcal":65}}`, ownerCookie, "", 200, nil)
+	request("DELETE", "/v1/food-catalog/"+soup.ID, "", ownerCookie, "", 204, nil)
+	var history struct{ Items []health.Meal }
+	request("GET", "/v1/meals?from=2026-12-14T00:00:00Z&before=2026-12-15T00:00:00Z", "", otherCookie, "", 200, &history)
+	if len(history.Items) != 1 || history.Items[0].Calories != meal.Calories ||
+		history.Items[0].Items[0].Food.Name != "Carrot" || history.Items[0].Items[1].Food.Recipe == nil {
+		t.Fatalf("catalog changes affected meal history: %+v", history)
+	}
+
+	ingest := "/v1/integrations/home-assistant/weigh-ins"
+	measurement := `{"measuredAt":"2026-12-14T06:00:00Z","weightKg":71.2,"sourceEventId":"scale:example","composition":{"impedanceOhm":540,"bodyFatPercent":19}}`
+	var first, duplicate health.WeighIn
+	request("POST", ingest, measurement, nil, "wrong", 401, nil)
+	request("POST", ingest, measurement, nil, scale.Token, 201, &first)
+	request("POST", ingest, strings.Replace(measurement, "71.2", "71.3", 1), nil, scale.Token, 200, &duplicate)
+	if first.ID == "" || duplicate.ID != first.ID || duplicate.WeightKg != first.WeightKg ||
+		first.Source != "home_assistant" || first.Composition.ImpedanceOhm == nil || *first.Composition.ImpedanceOhm != 540 {
+		t.Fatalf("incorrect weigh-in deduplication: first=%+v repeated=%+v", first, duplicate)
+	}
+	request("GET", "/v1/weigh-ins/"+first.ID, "", otherCookie, "", 404, nil)
+	request("GET", "/v1/weigh-ins/"+first.ID, "", ownerCookie, "", 200, nil)
+	request("POST", "/v1/weigh-ins", `{"measuredAt":"2026-12-14T06:00:00Z","weightKg":72}`, ownerCookie, "", 201, nil)
+	request("GET", "/v1/weigh-ins", "", nil, scale.Token, 403, nil)
+	if _, err := admin.Exec(ctx, "UPDATE users SET status = 'disabled' WHERE id = $1", ownerID); err != nil {
+		t.Fatal(err)
+	}
+	request("POST", ingest, measurement, nil, scale.Token, 401, nil)
+}
+
+func journalSession(t *testing.T, store *postgres.Store, name string) (string, *http.Cookie) {
+	t.Helper()
+	token, hash, err := auth.GenerateSessionToken(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	user, err := store.CreateSession(context.Background(), auth.SessionIssue{
+		Email:     fmt.Sprintf("journal-%s-%d@example.com", name, now.UnixNano()),
+		TokenHash: hash, CreatedIP: netip.MustParseAddr("203.0.113.50"),
+		UserAgentHash: []byte("integration-test"), CreatedAt: now, ExpiresAt: now.Add(time.Hour),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return user.ID, &http.Cookie{Name: "session", Value: token}
+}
