@@ -1,3 +1,4 @@
+import { formatDateTime } from '../dateFormat'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -55,11 +56,11 @@ describe('protected application shell', () => {
 
     const syncButton = await screen.findByRole('button', { name: /sync now/i })
     await waitFor(() => expect(syncButton).toBeEnabled())
-    expect(screen.getAllByText(/Synced:/i)[0]).toHaveTextContent(new Date('2026-09-21T12:00:00Z').toLocaleString(undefined, { hourCycle: 'h23' }))
+    expect(screen.getAllByText(/Synced:/i)[0]).toHaveTextContent(formatDateTime(new Date('2026-09-21T12:00:00Z')))
     await user.click(syncButton)
     const finished = new Date('2026-09-21T13:01:00Z')
     const zone = new Intl.DateTimeFormat('en-GB', { timeZoneName: 'short' }).formatToParts(finished).find((part) => part.type === 'timeZoneName')?.value
-    const updatedLabel = `Synced: ${finished.toLocaleString(undefined, { hourCycle: 'h23' })} ${zone}`
+    const updatedLabel = `Synced: ${formatDateTime(finished)} ${zone}`
     const updated = await screen.findAllByText(updatedLabel, {}, { timeout: 5000 })
     expect(updated[0]?.closest('.MuiChip-root')).toHaveClass('MuiChip-colorDefault')
     await waitFor(() => expect(activityReads).toBeGreaterThan(1))

@@ -1,7 +1,7 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { Alert, Autocomplete, Button, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, Stack, TextField, Typography } from '@mui/material'
 
-import { useCreateFoodPauseMutation, useCreateMealMutation, useCreateWeighInMutation, useGetFoodCatalogQuery, useSaveWeighInCommentMutation, type FoodCatalogItem, type MealItemInput, type WeighIn } from '../../api/healthApi'
+import { useCreateFoodPauseMutation, useCreateMealMutation, useCreateWeighInMutation, useGetFoodCatalogQuery, useSaveManualMeasurementMutation, useSaveWeighInCommentMutation, type FoodCatalogItem, type MealItemInput, type WeighIn } from '../../api/healthApi'
 import { deviceTimeZone, displayDateTime, localDateTime, localTimeOptions } from './time'
 
 type DialogProps = { onClose: () => void; onSaved: () => void }
@@ -28,14 +28,35 @@ function DateTimeField({ label, value, options, timeZone, onChange }: {
   onChange: (value: LocalTime) => void
 }) {
   const [date = '', clock = ''] = value.value.split('T')
+  const [dateText, setDateText] = useState(() => {
+    const [year, month, day] = date.split('-')
+    return year && month && day ? `${day}.${month}.${year.slice(-2)}` : ''
+  })
   const completeClock = /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(clock)
   const missingTime = date !== '' && completeClock && options.length === 0
   const invalidClock = clock.length === 5 && !completeClock
+
+  function changeDate(text: string) {
+    setDateText(text)
+    const match = /^(\d{2})\.(\d{2})\.(\d{2})$/.exec(text)
+    let iso = ''
+    if (match) {
+      const [, day, month, shortYear] = match
+      const oldYear = Number(date.slice(0, 4))
+      const anchor = oldYear || new Date().getFullYear()
+      const year = anchor + ((Number(shortYear) - anchor % 100 + 150) % 100) - 50
+      const candidate = `${String(year).padStart(4, '0')}-${month}-${day}`
+      const parsed = new Date(`${candidate}T00:00:00Z`)
+      if (Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === candidate) iso = candidate
+    }
+    onChange({ value: `${iso}T${clock}` })
+  }
+
   return <>
     <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
-      <TextField label={`${label} date`} required type="date" value={date}
-        onChange={(event) => onChange({ value: `${event.target.value}T${clock}` })}
-        slotProps={{ inputLabel: { shrink: true } }} fullWidth />
+      <TextField label={`${label} date`} required placeholder="DD.MM.YY" value={dateText}
+        onChange={(event) => changeDate(event.target.value)} error={dateText.length === 8 && !date}
+        slotProps={{ htmlInput: { maxLength: 8, pattern: '[0-9]{2}\\.[0-9]{2}\\.[0-9]{2}' } }} fullWidth />
       <TextField label={`${label} time`} required placeholder="HH:mm" value={clock}
         onChange={(event) => onChange({ value: `${date}T${event.target.value.replace(/^(\d{2})(\d{2})$/, '$1:$2')}` })}
         error={missingTime || invalidClock}
@@ -56,7 +77,7 @@ function DateTimeField({ label, value, options, timeZone, onChange }: {
   </>
 }
 
-function JournalDialog({ title, children, onSubmit, onClose, saving, ready, error }: {
+export function JournalDialog({ title, children, onSubmit, onClose, saving, ready, error }: {
   title: string
   children: ReactNode
   onSubmit: (event: FormEvent<HTMLFormElement>) => void
@@ -224,42 +245,54 @@ export function MealDialog({ onClose, onSaved }: DialogProps) {
   </JournalDialog>
 }
 
-export function WeighInDialog({ record, onClose, onSaved }: DialogProps & { record?: WeighIn }) {
-  const [time, setTime] = useState<LocalTime>(initialTime)
-  const [weight, setWeight] = useState('')
+export function WeighInDialog({ record, editMeasurement = false, onClose, onSaved }: DialogProps & {
+  record?: WeighIn
+  editMeasurement?: boolean
+}) {
+  const [time, setTime] = useState<LocalTime>(() => record
+    ? { value: localDateTime(new Date(record.measuredAt), deviceTimeZone), instant: new Date(record.measuredAt).toISOString() }
+    : initialTime())
+  const [weight, setWeight] = useState(record ? String(record.weightKg) : '')
   const [comment, setComment] = useState(record?.comment ?? '')
   const [create, createState] = useCreateWeighInMutation()
-  const [update, updateState] = useSaveWeighInCommentMutation()
-  const state = record ? updateState : createState
+  const [updateComment, commentState] = useSaveWeighInCommentMutation()
+  const [updateMeasurement, measurementState] = useSaveManualMeasurementMutation()
+  const state = editMeasurement ? measurementState : record ? commentState : createState
   const options = localTimeOptions(time.value, deviceTimeZone)
-  const measuredAt = selectedInstant(time, options)
+  const initialWall = record && localDateTime(new Date(record.measuredAt), deviceTimeZone)
+  const measuredAt = record && time.instant && time.value === initialWall ? record.measuredAt : selectedInstant(time, options)
   const weightKg = Number(weight)
   const commentTooLong = Array.from(comment).length > 4000
-  const ready = !commentTooLong && (record ? comment !== (record.comment ?? '') : Boolean(measuredAt && weightKg > 0 && weightKg <= 1000))
+  const showMeasurement = !record || editMeasurement
+  const ready = showMeasurement
+    ? Boolean(measuredAt && weightKg > 0 && weightKg <= 1000 && (!record ? !commentTooLong : weightKg !== record.weightKg || measuredAt !== record.measuredAt))
+    : !commentTooLong && comment !== (record?.comment ?? '')
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!ready || state.isLoading) return
-    if (record) {
-      const result = await update({ id: record.id, comment })
+    if (record && !editMeasurement) {
+      const result = await updateComment({ id: record.id, comment })
       if ('data' in result) onSaved()
     } else if (measuredAt) {
-      const result = await create({ measuredAt, weightKg, comment, source: 'manual' })
+      const result = record
+        ? await updateMeasurement({ id: record.id, measuredAt, weightKg })
+        : await create({ measuredAt, weightKg, comment, source: 'manual' })
       if ('data' in result) onSaved()
     }
   }
 
-  return <JournalDialog title={record ? 'Edit weigh-in comment' : 'Add weigh-in'} onClose={onClose} onSubmit={(event) => void submit(event)}
+  return <JournalDialog title={editMeasurement ? 'Edit measurement' : record ? 'Edit weigh-in comment' : 'Add weigh-in'} onClose={onClose} onSubmit={(event) => void submit(event)}
     saving={state.isLoading} ready={ready}
     error={state.error && ('data' in state.error ? state.error.data.message : 'Could not save your weigh-in.')}
   >
-    {!record && <>
+    {showMeasurement && <>
       <TextField required label="Weight (kg)" type="number" value={weight} onChange={(event) => setWeight(event.target.value)}
         slotProps={{ htmlInput: { min: 0, max: 1000, step: 'any', inputMode: 'decimal' } }} />
       <DateTimeField label="Measured at" value={time} options={options} onChange={setTime} timeZone={deviceTimeZone} />
       <Typography variant="caption" color="text.secondary">{deviceTimeZone}</Typography>
     </>}
-    <TextField label="Comment (optional)" multiline minRows={3} maxRows={7} value={comment} onChange={(event) => setComment(event.target.value)}
-      autoFocus={Boolean(record)} error={commentTooLong} helperText={commentTooLong ? 'Use 4,000 characters or fewer.' : undefined} />
+    {!editMeasurement && <TextField label="Comment (optional)" multiline minRows={3} maxRows={7} value={comment} onChange={(event) => setComment(event.target.value)}
+      autoFocus={Boolean(record)} error={commentTooLong} helperText={commentTooLong ? 'Use 4,000 characters or fewer.' : undefined} />}
   </JournalDialog>
 }

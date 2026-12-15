@@ -1,3 +1,4 @@
+import { formatDateTime } from '../../dateFormat'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import CloseRounded from '@mui/icons-material/CloseRounded'
 import LinkRounded from '@mui/icons-material/LinkRounded'
@@ -147,7 +148,7 @@ export function GarminDrawer({ open, onClose }: GarminDrawerProps) {
             <strong>{displayConnected ? 'Connected' : reconnectRequired ? 'Reconnect required' : 'Not connected'}</strong>
             {connection?.garminEmail && <div>{connection.garminEmail}</div>}
             {connection?.lastSuccessfulSyncAt && (
-              <div title={connection.lastSuccessfulSyncAt}>Last sync {new Date(connection.lastSuccessfulSyncAt).toLocaleString(undefined, { hourCycle: 'h23' })}</div>
+              <div>Last sync {formatDateTime(new Date(connection.lastSuccessfulSyncAt))}</div>
             )}
           </Alert>
         )}

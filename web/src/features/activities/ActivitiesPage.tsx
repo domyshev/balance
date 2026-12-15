@@ -1,3 +1,4 @@
+import { formatDateTime } from '../../dateFormat'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
 import { Link as RouterLink } from 'react-router-dom'
@@ -47,7 +48,7 @@ function ActivityCard({ activity }: { activity: Activity }) {
             <Stack direction="row" spacing={2} sx={{ alignItems: 'flex-start', justifyContent: 'space-between', pr: 5 }}>
               <ActivityIcon activity={activity} />
               <Typography color="text.secondary" sx={{ textAlign: 'right' }} variant="caption">
-                {activity.startedAt ? new Date(activity.startedAt).toLocaleString(undefined, { hourCycle: 'h23' }) : 'Date unavailable'}
+                {activity.startedAt ? formatDateTime(new Date(activity.startedAt)) : 'Date unavailable'}
               </Typography>
             </Stack>
             <Stack direction="row" sx={{ flexWrap: 'wrap', gap: 2.5 }}>

@@ -1,3 +1,5 @@
+import { formatDateTime } from '../../dateFormat'
+
 export const deviceTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
 
 function clockParts(timeZone: string) {
@@ -35,10 +37,5 @@ export function localTimeOptions(value: string, timeZone: string) {
 }
 
 export function displayDateTime(instant: string, timeZone = deviceTimeZone) {
-  const options = { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZoneName: 'shortOffset' } as const
-  try {
-    return new Intl.DateTimeFormat(undefined, { ...options, timeZone }).format(new Date(instant))
-  } catch {
-    return new Intl.DateTimeFormat(undefined, { ...options, timeZone: 'UTC' }).format(new Date(instant))
-  }
+  return formatDateTime(new Date(instant), timeZone, true)
 }

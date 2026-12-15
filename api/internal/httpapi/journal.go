@@ -27,6 +27,8 @@ func (s *Server) registerJournalRoutes(mux *http.ServeMux) {
 	for _, path := range []string{"GET /v1/weigh-ins", "POST /v1/weigh-ins", "GET /v1/weigh-ins/{id}", "PUT /v1/weigh-ins/{id}/comment", "DELETE /v1/weigh-ins/{id}"} {
 		mux.Handle(path, s.requireTokenOrSession(journalScope(path), http.HandlerFunc(s.handleWeighIns)))
 	}
+	mux.Handle("PUT /v1/food-catalog/{id}/details", s.requireTokenOrSession(auth.ScopeJournalWrite, http.HandlerFunc(s.handleCatalogDetails)))
+	mux.Handle("PUT /v1/weigh-ins/{id}/measurement", s.requireTokenOrSession(auth.ScopeJournalWrite, http.HandlerFunc(s.handleManualMeasurement)))
 	s.registerFoodPhotoRoutes(mux)
 	mux.Handle("POST /v1/integrations/home-assistant/weigh-ins", s.requireBearer(auth.ScopeWeighInIngest, http.HandlerFunc(s.handleWeighInIngest)))
 }
@@ -175,7 +177,12 @@ func (s *Server) handleWeighIns(w http.ResponseWriter, r *http.Request) {
 			s.writeJournalError(w, r, err)
 			return
 		}
-		items, err := repo.ListWeighIns(ctx, userID, window)
+		source := r.URL.Query().Get("source")
+		if source != "" && source != "manual" && source != "home_assistant" {
+			s.writeJournalError(w, r, fmt.Errorf("%w: source must be manual or home_assistant", health.ErrInvalidJournal))
+			return
+		}
+		items, err := repo.ListWeighIns(ctx, userID, source, window)
 		s.writeJournalResult(w, r, http.StatusOK, map[string]any{"items": items}, err)
 	case http.MethodPost:
 		s.saveWeighIn(w, r, repo, userID, false)
@@ -293,4 +300,34 @@ func (s *Server) writeJournalError(w http.ResponseWriter, r *http.Request, err e
 	default:
 		s.serviceUnavailable(w, r)
 	}
+}
+
+func (s *Server) handleCatalogDetails(w http.ResponseWriter, r *http.Request) {
+	repo, ok := s.journalRequest(w, r)
+	if !ok {
+		return
+	}
+	var details *health.CatalogDetails
+	if !s.decodeJSON(w, r, &details) {
+		return
+	}
+	if details == nil {
+		s.writeJournalError(w, r, fmt.Errorf("%w: details must be an object", health.ErrInvalidJournal))
+		return
+	}
+	err := repo.SaveCatalogDetails(r.Context(), userFromContext(r.Context()).ID, r.PathValue("id"), *details)
+	s.writeJournalResult(w, r, http.StatusNoContent, nil, err)
+}
+
+func (s *Server) handleManualMeasurement(w http.ResponseWriter, r *http.Request) {
+	repo, ok := s.journalRequest(w, r)
+	if !ok {
+		return
+	}
+	var input health.ManualMeasurement
+	if !s.decodeJSON(w, r, &input) {
+		return
+	}
+	item, err := repo.SaveManualMeasurement(r.Context(), userFromContext(r.Context()).ID, r.PathValue("id"), input)
+	s.writeJournalResult(w, r, http.StatusOK, item, err)
 }

@@ -62,6 +62,18 @@ Meals and weigh-ins can be filtered with an inclusive `from` and exclusive
 for the start of that day and the next day in the relevant time zone. List
 routes support `limit` and `offset` and return an `items` array.
 
+## Product details
+
+Food catalog entries can include `details` with `nutrientsPer100g`,
+`ingredients`, and `additives`. Each nutrient has a name, amount, and unit
+(`g`, `mg`, `µg`, `IU`, or `kcal`). Set `lessThan` when a label gives an
+upper bound. Amounts are for 100 g of product.
+
+Owners can update these fields independently via
+`PUT /v1/food-catalog/{id}/details`. Send an empty object to clear the
+details. Replacing a catalog entry without a `details` field preserves its
+existing details.
+
 ## Food photos
 
 Attach photos with `PUT` to these record routes:
@@ -71,9 +83,11 @@ Attach photos with `PUT` to these record routes:
 - `/v1/meals/{id}/photo` for a meal.
 - `/v1/meals/{id}/items/{position}/photo` for a portion in a meal.
 
-Positions start at zero. Send `{"data":"<base64>"}` with JPEG or PNG bytes
-up to 600,000 bytes. The server stores JPEG pixels with the original metadata
-removed. `GET` returns the JPEG as Base64, and `DELETE` removes the photo.
+Positions start at zero. Send the cover as `data` and up to five more photos in
+`additional`. Each field contains Base64 JPEG or PNG bytes of at most 600,000
+bytes. The server stores JPEG pixels with the original metadata removed.
+`PUT` replaces the gallery, `GET` returns the cover and additional JPEGs, and
+`DELETE` clears the gallery.
 A shared catalog entry and its ingredient photos are visible to signed-in
 users. Meal photos are private, and only owners can replace or remove photos.
 Token clients use `read` to fetch photos and `journal:write` to change them.
@@ -106,7 +120,10 @@ need `read` for reads and `journal:write` for writes.
 ## Weigh-ins and Home Assistant
 
 `/v1/weigh-ins` lists and creates personal weigh-ins. Individual records can be
-retrieved or deleted by ID. A weigh-in includes a measurement time and weight
+retrieved or deleted by ID. Filter the list with `source=manual` or
+`source=home_assistant`. For manual entries, set weight and measurement time
+with `PUT /v1/weigh-ins/{id}/measurement` and the fields `measuredAt` and
+`weightKg`. A weigh-in includes a measurement time and weight
 in kilograms. Body composition, impedance, and a plain-text `comment` of up
 to 4,000 characters are optional. Comments can contain line breaks.
 

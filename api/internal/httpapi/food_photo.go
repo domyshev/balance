@@ -46,15 +46,15 @@ func (s *Server) handleFoodPhoto(w http.ResponseWriter, r *http.Request, kind st
 		s.writeJournalResult(w, r, http.StatusOK, photo, err)
 	case http.MethodPut:
 		var photo health.FoodPhoto
-		if !s.decodeJSON(w, r, &photo) {
+		if !s.decodeJSONLimit(w, r, &photo, health.MaxFoodGalleryBody) {
 			return
 		}
-		bytes, err := photo.JPEG()
+		gallery, err := photo.Gallery()
 		if err == nil {
-			err = repo.SaveFoodPhoto(ctx, userID, target, bytes)
+			err = repo.SaveFoodPhoto(ctx, userID, target, gallery)
 		}
 		s.writeJournalResult(w, r, http.StatusNoContent, nil, err)
 	case http.MethodDelete:
-		s.writeJournalResult(w, r, http.StatusNoContent, nil, repo.SaveFoodPhoto(ctx, userID, target, nil))
+		s.writeJournalResult(w, r, http.StatusNoContent, nil, repo.SaveFoodPhoto(ctx, userID, target, health.FoodPhoto{}))
 	}
 }

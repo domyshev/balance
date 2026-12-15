@@ -55,7 +55,8 @@ type FoodInput struct {
 
 type CatalogInput struct {
 	FoodInput
-	Shared bool `json:"shared"`
+	Shared  bool            `json:"shared"`
+	Details *CatalogDetails `json:"details,omitempty"`
 }
 
 type RecipeSnapshot struct {
@@ -74,6 +75,7 @@ type CatalogItem struct {
 	Shared   bool   `json:"shared"`
 	HasPhoto bool   `json:"hasPhoto,omitempty"`
 	FoodSnapshot
+	Details *CatalogDetails `json:"details,omitempty"`
 }
 
 type MealItemInput struct {
@@ -125,6 +127,11 @@ type WeighInMeasurement struct {
 	Comment       string          `json:"comment,omitempty"`
 }
 
+type ManualMeasurement struct {
+	MeasuredAt time.Time `json:"measuredAt"`
+	WeightKg   float64   `json:"weightKg"`
+}
+
 type WeighInInput struct {
 	WeighInMeasurement
 	Source string `json:"source"`
@@ -149,20 +156,22 @@ type JournalRepository interface {
 	ListCatalog(context.Context, string, string, string, JournalPage) ([]CatalogItem, error)
 	GetCatalogItem(context.Context, string, string) (CatalogItem, error)
 	SaveCatalogItem(context.Context, string, string, CatalogInput) (CatalogItem, error)
+	SaveCatalogDetails(context.Context, string, string, CatalogDetails) error
 	DeleteCatalogItem(context.Context, string, string) error
 	ListMeals(context.Context, string, JournalRange) ([]Meal, error)
 	GetMeal(context.Context, string, string) (Meal, error)
 	SaveMeal(context.Context, string, string, MealInput) (Meal, error)
 	DeleteMeal(context.Context, string, string) error
 	GetFoodPhoto(context.Context, string, FoodPhotoTarget) (FoodPhoto, error)
-	SaveFoodPhoto(context.Context, string, FoodPhotoTarget, []byte) error
+	SaveFoodPhoto(context.Context, string, FoodPhotoTarget, FoodPhoto) error
 	ListFoodPauses(context.Context, string, JournalRange) ([]FoodPause, error)
 	GetFoodPause(context.Context, string, string) (FoodPause, error)
 	SaveFoodPause(context.Context, string, string, FoodPauseInput) (FoodPause, error)
 	DeleteFoodPause(context.Context, string, string) error
-	ListWeighIns(context.Context, string, JournalRange) ([]WeighIn, error)
+	ListWeighIns(context.Context, string, string, JournalRange) ([]WeighIn, error)
 	GetWeighIn(context.Context, string, string) (WeighIn, error)
 	CreateWeighIn(context.Context, string, WeighInInput) (WeighIn, bool, error)
+	SaveManualMeasurement(context.Context, string, string, ManualMeasurement) (WeighIn, error)
 	SaveWeighInComment(context.Context, string, string, string) (WeighIn, error)
 	DeleteWeighIn(context.Context, string, string) error
 }

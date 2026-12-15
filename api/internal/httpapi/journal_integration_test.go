@@ -164,20 +164,27 @@ func TestJournalWithPostgreSQL(t *testing.T) {
 	mealPath := "/v1/meals/" + meal.ID
 	dishPhoto, portionPhoto := mealPath+"/photo", mealPath+"/items/0/photo"
 	request("PUT", carrotPhoto, `{"data":"eA=="}`, ownerCookie, "", 400, nil)
-	request("PUT", carrotPhoto, photoInput, ownerCookie, "", 204, nil)
+	additional := strings.TrimPrefix(photoInput, `{"data":`)
+	gallery := strings.TrimSuffix(photoInput, "}") + `,"additional":[` + strings.TrimSuffix(additional, "}") + `]}`
+	request("PUT", carrotPhoto, gallery, ownerCookie, "", 204, nil)
 	request("PUT", carrotPhoto, photoInput, otherCookie, "", 404, nil)
 	request("PUT", saltPhoto, photoInput, ownerCookie, "", 204, nil)
 	request("PUT", ingredientPhoto, photoInput, ownerCookie, "", 204, nil)
-	request("PUT", dishPhoto, photoInput, nil, mealWriter.Token, 204, nil)
+	request("PUT", dishPhoto, gallery, nil, mealWriter.Token, 204, nil)
 	request("PUT", portionPhoto, photoInput, otherCookie, "", 204, nil)
 	request("GET", saltPhoto, "", otherCookie, "", 404, nil)
 	request("GET", dishPhoto, "", ownerCookie, "", 404, nil)
+	var dishGallery health.FoodPhoto
+	request("GET", dishPhoto, "", otherCookie, "", 200, &dishGallery)
+	if len(dishGallery.Data) == 0 || len(dishGallery.Additional) != 1 {
+		t.Fatal("meal gallery did not preserve both photos")
+	}
 	request("GET", carrotPhoto, "", nil, "", 401, nil)
 	request("DELETE", ingredientPhoto, "", otherCookie, "", 404, nil)
 	request("GET", ingredientPhoto, "", nil, reader.Token, 200, nil)
 	var sharedPhoto health.FoodPhoto
 	request("GET", carrotPhoto, "", nil, reader.Token, 200, &sharedPhoto)
-	if len(sharedPhoto.Data) < 3 || sharedPhoto.Data[0] != 0xff || sharedPhoto.Data[1] != 0xd8 {
+	if len(sharedPhoto.Additional) != 1 || len(sharedPhoto.Data) < 3 || sharedPhoto.Data[0] != 0xff || sharedPhoto.Data[1] != 0xd8 {
 		t.Fatal("shared photo was not returned as a JPEG")
 	}
 	var filtered struct{ Items []health.CatalogItem }
@@ -192,6 +199,16 @@ func TestJournalWithPostgreSQL(t *testing.T) {
 	request("GET", "/v1/food-catalog?scope=shared&q=Salt", "", ownerCookie, "", 200, &filtered)
 	if len(filtered.Items) != 0 {
 		t.Fatalf("shared catalogue included a private food: %+v", filtered.Items)
+	}
+	detailsPath := "/v1/food-catalog/" + carrot.ID + "/details"
+	details := `{"ingredients":"Carrot","additives":["E300"],"nutrientsPer100g":[{"name":"Vitamin C","amount":2,"unit":"mg","lessThan":true}]}`
+	request("PUT", detailsPath, details, otherCookie, "", 404, nil)
+	request("PUT", detailsPath, details, ownerCookie, "", 204, nil)
+	request("PUT", "/v1/food-catalog/"+carrot.ID, `{"name":"Carrot","shared":true,"energy":{"amount":100,"unit":"g","kcal":40}}`, ownerCookie, "", 200, nil)
+	var enriched health.CatalogItem
+	request("GET", "/v1/food-catalog/"+carrot.ID, "", otherCookie, "", 200, &enriched)
+	if enriched.Details == nil || enriched.Details.Ingredients != "Carrot" || !enriched.Details.NutrientsPer100g[0].LessThan || !enriched.HasPhoto {
+		t.Fatalf("older catalogue update lost details or photo: %+v", enriched)
 	}
 	request("GET", "/v1/food-catalog?scope=invalid", "", ownerCookie, "", 400, nil)
 	var mealWithPhotos health.Meal
@@ -296,6 +313,21 @@ func TestJournalWithPostgreSQL(t *testing.T) {
 	request("GET", "/v1/weigh-ins", "", nil, weighInAgent.Token, 200, &weighIns)
 	if len(weighIns.Items) != 2 || weighIns.Items[0].Comment != "Manual note" || weighIns.Items[1].Comment != updated.Comment {
 		t.Fatalf("weigh-in history is missing comments: %+v", weighIns.Items)
+	}
+	measurementUpdate := `{"measuredAt":"2026-12-14T06:35:00Z","weightKg":72.5}`
+	request("PUT", firstPath+"/measurement", measurementUpdate, ownerCookie, "", 404, nil)
+	request("PUT", "/v1/weigh-ins/"+manual.ID+"/measurement", measurementUpdate, otherCookie, "", 404, nil)
+	request("PUT", "/v1/weigh-ins/"+manual.ID+"/measurement", measurementUpdate, nil, weighInAgent.Token, 200, &manual)
+	if manual.WeightKg != 72.5 || manual.MeasuredAt.Minute() != 35 || manual.Comment != "Manual note" {
+		t.Fatalf("manual weighing was not updated correctly: %+v", manual)
+	}
+	request("GET", "/v1/weigh-ins?source=home_assistant", "", nil, weighInAgent.Token, 200, &weighIns)
+	if len(weighIns.Items) != 1 || weighIns.Items[0].ID != first.ID {
+		t.Fatalf("wrong Home Assistant filtered results: %+v", weighIns.Items)
+	}
+	request("GET", "/v1/weigh-ins?source=manual", "", nil, weighInAgent.Token, 200, &weighIns)
+	if len(weighIns.Items) != 1 || weighIns.Items[0].ID != manual.ID {
+		t.Fatalf("wrong manual filtered results: %+v", weighIns.Items)
 	}
 	request("PUT", commentPath, `{"comment":""}`, ownerCookie, "", 200, nil)
 	var cleared health.WeighIn

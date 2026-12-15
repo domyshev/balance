@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { Alert, Box, Button, Card, CardContent, CircularProgress, Stack, TextField, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material'
 
 import { useGetFoodCatalogQuery, useGetFoodPausesQuery, useGetMealsQuery, useGetWeighInsQuery, type CatalogScope, type FoodPortion, type WeighIn } from '../../api/healthApi'
+import { CatalogDetails } from './CatalogDetails'
 import { FoodPhoto } from './FoodPhoto'
 import { WeighInDialog } from './JournalDialogs'
 import { displayDateTime } from './time'
@@ -126,8 +127,9 @@ export function FoodCatalogPage() {
           })}</Typography>
           <Portions portions={food.recipe.ingredients} photoPath={`/v1/food-catalog/${food.id}/ingredients`} editable={food.owned} />
         </> : <Typography variant="body2" sx={{ mt: 1 }}>
-          {food.energy ? `${numbers.format(food.energy.kcal)} kcal per ${numbers.format(food.energy.amount)} ${food.energy.unit}` : 'Calories unknown'}
+          {food.energy ? `${numbers.format(food.energy.unit === 'g' ? food.energy.kcal * 100 / food.energy.amount : food.energy.kcal)} kcal per ${food.energy.unit === 'g' ? 100 : numbers.format(food.energy.amount)} ${food.energy.unit}` : 'Calories unknown'}
         </Typography>}
+        <CatalogDetails details={food.details} editable={food.owned} id={food.id} />
       </>}
     />
   </>
@@ -135,13 +137,20 @@ export function FoodCatalogPage() {
 
 export function WeighInsPage() {
   const [page, setPage] = useState(0)
-  const [dialog, setDialog] = useState<'new' | WeighIn | null>(null)
-  const { currentData, isFetching, isError, refetch } = useGetWeighInsQuery({ limit: pageSize + 1, offset: page * pageSize }, { refetchOnMountOrArgChange: true })
+  const [dialog, setDialog] = useState<{ record?: WeighIn; editMeasurement?: boolean } | null>(null)
+  const [source, setSource] = useState<'all' | WeighIn['source']>('all')
+  const { currentData, isFetching, isError, refetch } = useGetWeighInsQuery({ limit: pageSize + 1, offset: page * pageSize, source: source === 'all' ? undefined : source }, { refetchOnMountOrArgChange: true })
 
   return <>
-    <Box sx={{ maxWidth: 760, mx: 'auto', mb: 2 }}>
-      <Button variant="contained" onClick={() => setDialog('new')}>Add weigh-in</Button>
-    </Box>
+    <Stack spacing={1.5} sx={{ maxWidth: 760, mx: 'auto', mb: 2, alignItems: 'flex-start' }}>
+      <Button variant="contained" onClick={() => setDialog({})}>Add weigh-in</Button>
+      <ToggleButtonGroup exclusive size="small" value={source} aria-label="Weigh-in source"
+        onChange={(_event, value: typeof source | null) => { if (value) { setSource(value); setPage(0) } }}>
+        <ToggleButton value="all">All</ToggleButton>
+        <ToggleButton value="manual">Manual</ToggleButton>
+        <ToggleButton value="home_assistant">Home Assistant</ToggleButton>
+      </ToggleButtonGroup>
+    </Stack>
     <JournalList items={currentData?.items} emptyMessage="No weigh-ins recorded yet." loading={isFetching} failed={isError}
       retry={() => void refetch()} page={page} setPage={setPage} renderItem={(record) => <>
         <Stack direction="row" spacing={1} sx={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
@@ -149,16 +158,19 @@ export function WeighInsPage() {
             <Typography component="h2" variant="h6">{numbers.format(record.weightKg)} kg</Typography>
             <Typography variant="body2" color="text.secondary">
               <time dateTime={record.measuredAt}>{displayDateTime(record.measuredAt)}</time>
-              {record.source === 'home_assistant' && ' · Home Assistant'}
+               · {record.source === 'home_assistant' ? 'Home Assistant' : 'Manual'}
             </Typography>
           </Box>
-          <Button size="small" onClick={() => setDialog(record)}>{record.comment ? 'Edit comment' : 'Add comment'}</Button>
+          <Stack sx={{ alignItems: 'flex-end' }}>
+            {record.source === 'manual' && <Button size="small" onClick={() => setDialog({ record, editMeasurement: true })}>Edit measurement</Button>}
+            <Button size="small" onClick={() => setDialog({ record })}>{record.comment ? 'Edit comment' : 'Add comment'}</Button>
+          </Stack>
         </Stack>
         {record.comment && <Typography sx={{ mt: 1.5, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{record.comment}</Typography>}
       </>}
     />
-    {dialog && <WeighInDialog record={dialog === 'new' ? undefined : dialog} onClose={() => setDialog(null)} onSaved={() => {
-      if (dialog === 'new') setPage(0)
+    {dialog && <WeighInDialog {...dialog} onClose={() => setDialog(null)} onSaved={() => {
+      if (!dialog.record || dialog.editMeasurement) setPage(0)
       setDialog(null)
     }} />}
   </>

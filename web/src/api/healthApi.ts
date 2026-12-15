@@ -21,6 +21,7 @@ export type MealItemInput = Schemas['MealItemInput']
 export type FoodCatalogItem = Schemas['FoodCatalogItem']
 export type CatalogScope = 'all' | 'shared' | 'mine'
 export type FoodPortion = Schemas['FoodPortion']
+export type CatalogDetails = Schemas['CatalogDetails']
 export type WeighIn = Schemas['WeighIn']
 
 type JournalPage = { limit: number; offset?: number }
@@ -132,8 +133,8 @@ export const healthApi = createApi({
       query: (body) => ({ url: '/v1/meals', method: 'POST', body }),
       invalidatesTags: (_result, error) => error ? [] : ['Meals'],
     }),
-    getWeighIns: builder.query<Schemas['WeighInList'], JournalPage>({
-      query: (page) => ({ url: journalURL('/v1/weigh-ins', page) }),
+    getWeighIns: builder.query<Schemas['WeighInList'], JournalPage & { source?: WeighIn['source'] }>({
+      query: (page) => ({ url: journalURL('/v1/weigh-ins', page) + (page.source ? `&source=${page.source}` : '') }),
       providesTags: ['WeighIns'],
     }),
     createWeighIn: builder.mutation<WeighIn, Schemas['WeighInInput']>({
@@ -143,6 +144,14 @@ export const healthApi = createApi({
     saveWeighInComment: builder.mutation<WeighIn, Schemas['WeighInCommentInput'] & { id: string }>({
       query: ({ id, ...body }) => ({ url: `/v1/weigh-ins/${encodeURIComponent(id)}/comment`, method: 'PUT', body }),
       invalidatesTags: (_result, error) => error ? [] : ['WeighIns'],
+    }),
+    saveManualMeasurement: builder.mutation<WeighIn, Schemas['ManualMeasurement'] & { id: string }>({
+      query: ({ id, ...body }) => ({ url: `/v1/weigh-ins/${encodeURIComponent(id)}/measurement`, method: 'PUT', body }),
+      invalidatesTags: (_result, error) => error ? [] : ['WeighIns'],
+    }),
+    saveCatalogDetails: builder.mutation<void, { id: string; details: CatalogDetails }>({
+      query: ({ id, details }) => ({ url: `/v1/food-catalog/${encodeURIComponent(id)}/details`, method: 'PUT', body: details }),
+      invalidatesTags: (_result, error) => error ? [] : ['FoodCatalog'],
     }),
     getFoodCatalog: builder.query<Schemas['FoodCatalogList'], JournalPage & { query?: string; scope?: CatalogScope }>({
       query: (page) => ({
@@ -155,8 +164,8 @@ export const healthApi = createApi({
       providesTags: (_result, _error, id) => [{ type: 'FoodPhotos', id }],
       keepUnusedDataFor: 10,
     }),
-    saveFoodPhoto: builder.mutation<void, { path: string; data?: string }>({
-      query: ({ path, data }) => ({ url: path, method: data ? 'PUT' : 'DELETE', body: data ? { data } : undefined }),
+    saveFoodPhoto: builder.mutation<void, { path: string; photos: string[] }>({
+      query: ({ path, photos: [data, ...additional] }) => ({ url: path, method: data ? 'PUT' : 'DELETE', body: data ? { data, additional } : undefined }),
       invalidatesTags: (_result, error, { path }) => error ? [] : ['FoodCatalog', 'Meals', { type: 'FoodPhotos', id: path }],
     }),
     getGarminConnection: builder.query<GarminConnection, void>({
@@ -195,6 +204,8 @@ export const {
   useGetFoodPausesQuery,
   useGetMealsQuery,
   useGetFoodCatalogQuery,
+  useSaveCatalogDetailsMutation,
+  useSaveManualMeasurementMutation,
   useGetFoodPhotoQuery,
   useSaveFoodPhotoMutation,
   useGetWeighInsQuery,

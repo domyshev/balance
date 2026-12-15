@@ -1,3 +1,4 @@
+import { formatDateTime } from '../../dateFormat'
 import ArrowBackRounded from '@mui/icons-material/ArrowBackRounded'
 import {
   Alert,
@@ -46,7 +47,7 @@ export function ActivityDetailsPage() {
       <Button className="quiet-red-action" component={RouterLink} startIcon={<ArrowBackRounded />} to="/">Back to activities</Button>
       <Stack spacing={1} sx={{ mt: 3, mb: 3 }}>
         <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center' }}>
-          <Typography color="text.secondary">{activity.startedAt ? new Date(activity.startedAt).toLocaleString(undefined, { hourCycle: 'h23' }) : 'Date unavailable'}</Typography>
+          <Typography color="text.secondary">{activity.startedAt ? formatDateTime(new Date(activity.startedAt)) : 'Date unavailable'}</Typography>
           <ActivityFieldSettings type={activity.type} view="detail" />
         </Stack>
         <Box component="h1" sx={{ m: 0 }}><ActivityIcon activity={activity} detail /></Box>

@@ -1,3 +1,4 @@
+import { formatDate } from '../../dateFormat'
 import { useEffect, useState, type FormEvent } from 'react'
 import {
   Alert, Box, Button, Checkbox, CircularProgress, Dialog, DialogActions, DialogContent,
@@ -132,7 +133,7 @@ export function ApiTokensDialog({ onClose }: { onClose: () => void }) {
                 <Typography sx={{ fontWeight: 650 }}>{item.name}</Typography>
                 <Typography variant="body2" color="text.secondary">{item.scopes.map((scope) => permissions[scope]).join(' · ')}</Typography>
                 <Typography variant="body2" color="text.secondary">
-                  {new Date(item.expiresAt).getTime() <= Date.now() ? 'Expired' : `Expires ${new Date(item.expiresAt).toLocaleDateString()}`}
+                  {new Date(item.expiresAt).getTime() <= Date.now() ? 'Expired' : `Expires ${formatDate(new Date(item.expiresAt))}`}
                 </Typography>
               </Box>
               <Button color="error" disabled={pending || Boolean(credential)} aria-label={`Revoke ${item.name}`}

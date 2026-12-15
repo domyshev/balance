@@ -1,3 +1,4 @@
+import { formatDateTime } from '../dateFormat'
 import { useEffect, useRef, useState } from 'react'
 import { useDispatch } from 'react-redux'
 import { Link as RouterLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
@@ -185,7 +186,7 @@ export function AppShell({ user, onLoggedOut }: AppShellProps) {
     ? syncRun.finishedAt
     : connection?.lastSuccessfulSyncAt
   const syncedDate = lastSyncedAt ? new Date(lastSyncedAt) : undefined
-  const syncedTime = syncedDate ? `${syncedDate.toLocaleString(undefined, { hourCycle: 'h23' })} ${new Intl.DateTimeFormat('en-GB', {
+  const syncedTime = syncedDate ? `${formatDateTime(syncedDate)} ${new Intl.DateTimeFormat('en-GB', {
     timeZoneName: 'short',
   }).formatToParts(syncedDate).find((part) => part.type === 'timeZoneName')?.value ?? ''}`.trim() : undefined
   const syncLabel = reconnectRequired
@@ -233,7 +234,7 @@ export function AppShell({ user, onLoggedOut }: AppShellProps) {
             label={syncLabel}
             size="small"
             sx={{ display: { xs: 'none', lg: 'inline-flex' }, ...(syncLabel.startsWith('Synced:') ? { bgcolor: mode === 'dark' ? 'rgba(211, 169, 78, 0.16)' : 'rgba(211, 169, 78, 0.18)' } : {}) }}
-            title={lastSyncedAt}
+            title={syncedTime}
           />
           <Tooltip title={connected ? 'Sync now' : 'Connect Garmin before syncing'}>
             <span>
@@ -288,7 +289,7 @@ export function AppShell({ user, onLoggedOut }: AppShellProps) {
           <Stack spacing={2}>
             <HealthLogo size={56} />
             <Typography color="text.secondary">Your activities and health data in one place.</Typography>
-            <Typography>Version: {version}{deployedAt && ` (${deployedAt})`}</Typography>
+            <Typography>Version: {version}{deployedAt && ` (${formatDateTime(new Date(deployedAt))})`}</Typography>
             <Typography>Author: <Link href="https://github.com/domyshev" target="_blank" rel="noopener noreferrer">domyshev</Link></Typography>
             <Typography>Source code: <Link href="https://github.com/domyshev/health" target="_blank" rel="noopener noreferrer">github.com/domyshev/health</Link></Typography>
           </Stack>

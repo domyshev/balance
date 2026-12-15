@@ -1,3 +1,4 @@
+import { formatDateTime } from '../../dateFormat'
 import { useEffect, useRef, useState } from 'react'
 import { Alert, Box, Button, ClickAwayListener, Dialog, DialogContent, DialogTitle, Divider, IconButton, List, ListItemButton, ListItemIcon, ListItemText, Paper, Popper, Stack, TextField, Tooltip, Typography, useMediaQuery } from '@mui/material'
 import CloseRounded from '@mui/icons-material/CloseRounded'
@@ -150,7 +151,7 @@ export function Help({ userId, statisticsOpen, onCloseStatistics, onAddMeal, onA
     </Popper>
     <Dialog fullWidth maxWidth="sm" open={statisticsOpen} onClose={onCloseStatistics}>
       <DialogTitle>Help statistics<IconButton className="quiet-red-action" aria-label="Close help statistics" onClick={onCloseStatistics} sx={{ position: 'absolute', right: 12, top: 12 }}><CloseRounded /></IconButton></DialogTitle>
-      <DialogContent><Stack spacing={2}>{loading ? <Typography color="text.secondary">Loading notes…</Typography> : loadError ? <Alert severity="error">Could not load your notes. Close and reopen to try again.</Alert> : items.length === 0 ? <Typography color="text.secondary">No notes yet.</Typography> : items.map((item) => <Box key={item.id} sx={{ p: 2, border: '1px solid', borderColor: 'divider', borderRadius: 2 }}><Typography variant="caption" color="text.secondary">{new Date(item.createdAt).toLocaleString(undefined, { hourCycle: 'h23' })} · UTC {new Date(item.createdAt).toISOString().replace('T', ' ').slice(0, 16)}</Typography><Typography sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', mt: 1 }}>{item.note}</Typography></Box>)}</Stack></DialogContent>
+      <DialogContent><Stack spacing={2}>{loading ? <Typography color="text.secondary">Loading notes…</Typography> : loadError ? <Alert severity="error">Could not load your notes. Close and reopen to try again.</Alert> : items.length === 0 ? <Typography color="text.secondary">No notes yet.</Typography> : items.map((item) => <Box key={item.id} sx={{ p: 2, border: '1px solid', borderColor: 'divider', borderRadius: 2 }}><Typography variant="caption" color="text.secondary">{formatDateTime(new Date(item.createdAt))} · UTC {formatDateTime(new Date(item.createdAt), 'UTC')}</Typography><Typography sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', mt: 1 }}>{item.note}</Typography></Box>)}</Stack></DialogContent>
     </Dialog>
   </>
 }

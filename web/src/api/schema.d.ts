@@ -350,6 +350,42 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/food-catalog/{id}/details": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["JournalID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["saveCatalogDetails"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/weigh-ins/{id}/measurement": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["JournalID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["saveManualMeasurement"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/weigh-ins/{id}/comment": {
         parameters: {
             query?: never;
@@ -664,6 +700,7 @@ export interface components {
             shared: boolean;
             energy?: components["schemas"]["FoodEnergy"];
             recipe?: components["schemas"]["RecipeInput"];
+            details?: components["schemas"]["CatalogDetails"];
         };
         /** @description Exactly one of catalogItemId or food is required. */
         MealItemInput: {
@@ -709,6 +746,7 @@ export interface components {
             recipe?: components["schemas"]["RecipeSnapshot"];
             /** @description True when a photo is attached. */
             hasPhoto?: boolean;
+            details?: components["schemas"]["CatalogDetails"];
         };
         FoodCatalogList: {
             items: components["schemas"]["FoodCatalogItem"][];
@@ -727,12 +765,32 @@ export interface components {
         MealList: {
             items: components["schemas"]["Meal"][];
         };
+        Nutrient: {
+            name: string;
+            amount: number;
+            /** @enum {string} */
+            unit: "g" | "mg" | "µg" | "IU" | "kcal";
+            /** @description True when the label declares an upper bound. */
+            lessThan?: boolean;
+        };
+        CatalogDetails: {
+            nutrientsPer100g?: components["schemas"]["Nutrient"][];
+            ingredients?: string;
+            additives?: string[];
+        };
+        ManualMeasurement: {
+            /** Format: date-time */
+            measuredAt: string;
+            weightKg: number;
+        };
         FoodPhoto: {
             /**
              * Format: byte
              * @description Base64 image bytes. Upload a JPEG or PNG of at most 600000 bytes. Reads return a JPEG.
              */
             data: string;
+            /** @description Additional photos in display order. Each has the same limit and format as the cover. */
+            additional?: string[];
         };
         FoodPauseInput: {
             /**
@@ -2385,6 +2443,8 @@ export interface operations {
                 before?: components["parameters"]["JournalBefore"];
                 limit?: components["parameters"]["JournalLimit"];
                 offset?: components["parameters"]["JournalOffset"];
+                /** @description Filter by measurement source. Omit to include both sources. */
+                source?: "manual" | "home_assistant";
             };
             header?: never;
             path?: never;
@@ -2523,6 +2583,90 @@ export interface operations {
                 content?: never;
             };
             /** @description Record not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    saveCatalogDetails: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["JournalID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CatalogDetails"];
+            };
+        };
+        responses: {
+            /** @description Saved */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description Insufficient API token permission or invalid origin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Writable record not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    saveManualMeasurement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["JournalID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ManualMeasurement"];
+            };
+        };
+        responses: {
+            /** @description Updated weigh-in */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WeighIn"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description Insufficient API token permission or invalid origin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Writable record not found */
             404: {
                 headers: {
                     [name: string]: unknown;

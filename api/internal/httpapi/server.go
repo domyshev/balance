@@ -275,11 +275,15 @@ func (s *Server) requireAllowedOrigin(w http.ResponseWriter, r *http.Request) bo
 }
 
 func (s *Server) decodeJSON(w http.ResponseWriter, r *http.Request, target any) bool {
+	return s.decodeJSONLimit(w, r, target, s.requestBodyLimit)
+}
+
+func (s *Server) decodeJSONLimit(w http.ResponseWriter, r *http.Request, target any, limit int64) bool {
 	if !strings.HasPrefix(strings.ToLower(r.Header.Get("Content-Type")), "application/json") {
 		s.writeError(w, r, http.StatusUnsupportedMediaType, "invalid_request", "Content-Type must be application/json")
 		return false
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, s.requestBodyLimit)
+	r.Body = http.MaxBytesReader(w, r.Body, limit)
 	decoder := json.NewDecoder(r.Body)
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(target); err != nil {

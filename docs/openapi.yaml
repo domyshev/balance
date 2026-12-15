@@ -459,6 +459,10 @@ paths:
         - {$ref: "#/components/parameters/JournalBefore"}
         - {$ref: "#/components/parameters/JournalLimit"}
         - {$ref: "#/components/parameters/JournalOffset"}
+        - name: source
+          in: query
+          schema: {type: string, enum: [manual, home_assistant]}
+          description: Filter by measurement source. Omit to include both sources.
       responses:
         "200": {description: Current page, content: {application/json: {schema: {$ref: "#/components/schemas/WeighInList"}}}}
         "400": {$ref: "#/components/responses/InvalidRequest"}
@@ -501,6 +505,36 @@ paths:
         "401": {$ref: "#/components/responses/Unauthenticated"}
         "403": {description: Insufficient API token permission or invalid origin}
         "404": {description: Record not found}
+        "503": {$ref: "#/components/responses/ServiceUnavailable"}
+  /v1/food-catalog/{id}/details:
+    parameters:
+      - {$ref: "#/components/parameters/JournalID"}
+    put:
+      operationId: saveCatalogDetails
+      security: [{sessionCookie: []}, {apiToken: []}]
+      x-api-token-scope: "journal:write"
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/CatalogDetails"}}}}
+      responses:
+        "204": {description: Saved}
+        "400": {$ref: "#/components/responses/InvalidRequest"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {description: Insufficient API token permission or invalid origin}
+        "404": {description: Writable record not found}
+        "503": {$ref: "#/components/responses/ServiceUnavailable"}
+  /v1/weigh-ins/{id}/measurement:
+    parameters:
+      - {$ref: "#/components/parameters/JournalID"}
+    put:
+      operationId: saveManualMeasurement
+      security: [{sessionCookie: []}, {apiToken: []}]
+      x-api-token-scope: "journal:write"
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/ManualMeasurement"}}}}
+      responses:
+        "200": {description: Updated weigh-in, content: {application/json: {schema: {$ref: "#/components/schemas/WeighIn"}}}}
+        "400": {$ref: "#/components/responses/InvalidRequest"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {description: Insufficient API token permission or invalid origin}
+        "404": {description: Writable record not found}
         "503": {$ref: "#/components/responses/ServiceUnavailable"}
   /v1/weigh-ins/{id}/comment:
     parameters:
@@ -839,6 +873,7 @@ components:
         shared: {type: boolean, default: false}
         energy: {$ref: "#/components/schemas/FoodEnergy"}
         recipe: {$ref: "#/components/schemas/RecipeInput"}
+        details: {$ref: "#/components/schemas/CatalogDetails"}
     MealItemInput:
       type: object
       description: Exactly one of catalogItemId or food is required.
@@ -893,6 +928,7 @@ components:
         energy: {$ref: "#/components/schemas/FoodEnergy"}
         recipe: {$ref: "#/components/schemas/RecipeSnapshot"}
         hasPhoto: {type: boolean, description: True when a photo is attached.}
+        details: {$ref: "#/components/schemas/CatalogDetails"}
     FoodCatalogList:
       type: object
       required: [items]
@@ -914,12 +950,36 @@ components:
       required: [items]
       properties:
         items: {type: array, items: {$ref: "#/components/schemas/Meal"}}
+    Nutrient:
+      type: object
+      additionalProperties: false
+      required: [name, amount, unit]
+      properties:
+        name: {type: string, minLength: 1, maxLength: 100}
+        amount: {type: number, minimum: 0, maximum: 1000000000}
+        unit: {type: string, enum: [g, mg, µg, IU, kcal]}
+        lessThan: {type: boolean, description: True when the label declares an upper bound.}
+    CatalogDetails:
+      type: object
+      additionalProperties: false
+      properties:
+        nutrientsPer100g: {type: array, maxItems: 40, items: {$ref: "#/components/schemas/Nutrient"}}
+        ingredients: {type: string, maxLength: 4000}
+        additives: {type: array, maxItems: 40, items: {type: string, minLength: 1, maxLength: 100}}
+    ManualMeasurement:
+      type: object
+      additionalProperties: false
+      required: [measuredAt, weightKg]
+      properties:
+        measuredAt: {type: string, format: date-time}
+        weightKg: {type: number, exclusiveMinimum: 0, maximum: 1000}
     FoodPhoto:
       type: object
       additionalProperties: false
       required: [data]
       properties:
         data: {type: string, format: byte, description: Base64 image bytes. Upload a JPEG or PNG of at most 600000 bytes. Reads return a JPEG.}
+        additional: {type: array, maxItems: 5, items: {type: string, format: byte}, description: Additional photos in display order. Each has the same limit and format as the cover.}
     FoodPauseInput:
       type: object
       additionalProperties: false

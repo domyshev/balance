@@ -38,62 +38,81 @@ export function FoodPhoto({ path, name, hasPhoto, editable }: {
   hasPhoto?: boolean
   editable: boolean
 }) {
-  const [open, setOpen] = useState(false)
+  const [selected, setSelected] = useState<number>()
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const { currentData, isError } = useGetFoodPhotoQuery(path, { skip: !hasPhoto })
   const [save] = useSaveFoodPhotoMutation()
-  const src = currentData ? `data:image/jpeg;base64,${currentData.data}` : undefined
+  const photos = currentData ? [currentData.data, ...(currentData.additional ?? [])] : []
+  const selectedPhoto = selected === undefined ? undefined : photos[selected]
+  const src = (data: string) => `data:image/jpeg;base64,${data}`
 
-  async function changePhoto(file?: File) {
+  async function saveGallery(next: string[]) {
+    await save({ path, photos: next }).unwrap()
+  }
+
+  async function addPhotos(files: File[]) {
+    setError('')
+    if (photos.length + files.length > 6) {
+      setError('You can attach up to six photos.')
+      return
+    }
+    setSaving(true)
+    try {
+      const next = [...photos]
+      for (const file of files) next.push(await jpegFromFile(file))
+      await saveGallery(next)
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Could not save the photos.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function removePhoto() {
     setSaving(true)
     setError('')
     try {
-      const data = file ? await jpegFromFile(file) : undefined
-      await save({ path, data }).unwrap()
-      if (!file) setOpen(false)
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Could not save this photo.')
+      await saveGallery(photos.filter((_photo, index) => index !== selected))
+      setSelected(undefined)
+    } catch {
+      setError('Could not remove the photo.')
     } finally {
       setSaving(false)
     }
   }
 
   function pick(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0]
+    const files = Array.from(event.target.files ?? [])
     event.target.value = ''
-    if (file) void changePhoto(file)
+    if (files.length) void addPhotos(files)
   }
 
   return <Stack spacing={0.75} sx={{ alignItems: 'flex-start' }}>
-    {src && <Button onClick={() => setOpen(true)} aria-label={`View photo of ${name}`} sx={{ p: 0, minWidth: 0, overflow: 'hidden', my: 0.5 }}>
-      <Box component="img" src={src} alt={name} sx={{ width: 76, height: 76, objectFit: 'cover', display: 'block' }} />
-    </Button>}
-    {!src && editable && <Button component="label" size="small" disabled={saving} startIcon={<AddAPhotoOutlined />}
+    {photos.length > 0 && <Stack direction="row" sx={{ flexWrap: 'wrap', gap: 1, my: 0.5 }}>
+      {photos.map((photo, index) => <Button key={index} onClick={() => setSelected(index)}
+        aria-label={photos.length === 1 ? `View photo of ${name}` : `View photo ${index + 1} of ${name}`}
+        sx={{ p: 0, minWidth: 0, overflow: 'hidden' }}>
+        <Box component="img" src={src(photo)} alt={name} sx={{ width: 76, height: 76, objectFit: 'cover', display: 'block' }} />
+      </Button>)}
+    </Stack>}
+    {editable && (!hasPhoto || currentData) && photos.length < 6 && <Button component="label" size="small" disabled={saving} startIcon={<AddAPhotoOutlined />}
       sx={{ position: 'relative', overflow: 'hidden', '&:focus-within': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: 2 } }}>
-      {saving ? 'Saving…' : 'Add photo'}
-      <Box component="input" type="file" accept="image/*" onChange={pick} disabled={saving} aria-label={`Add photo to ${name}`}
+      {saving ? 'Saving…' : photos.length === 0 ? 'Add photo' : 'Add photos'}
+      <Box component="input" type="file" accept="image/*" multiple onChange={pick} disabled={saving} aria-label={`Add photo to ${name}`}
         sx={{ position: 'absolute', width: 1, height: 1, opacity: 0, clipPath: 'inset(50%)' }} />
     </Button>}
-    {!open && error && <Alert severity="error">{error}</Alert>}
-    {!editable && isError && <Box sx={{ color: 'text.secondary', fontSize: '0.75rem' }}>Photo unavailable</Box>}
-    <Dialog open={open && Boolean(src)} onClose={saving ? undefined : () => setOpen(false)} maxWidth="sm" fullWidth>
+    {!selectedPhoto && error && <Alert severity="error">{error}</Alert>}
+    {isError && hasPhoto && <Box sx={{ color: 'text.secondary', fontSize: '0.75rem' }}>Photos unavailable</Box>}
+    <Dialog open={Boolean(selectedPhoto)} onClose={saving ? undefined : () => setSelected(undefined)} maxWidth="sm" fullWidth>
       <DialogTitle>{name}</DialogTitle>
       <DialogContent dividers>
-        {src && <Box component="img" src={src} alt={name} sx={{ maxHeight: '65dvh', width: '100%', objectFit: 'contain', display: 'block' }} />}
+        {selectedPhoto && <Box component="img" src={src(selectedPhoto)} alt={name} sx={{ maxHeight: '65dvh', width: '100%', objectFit: 'contain', display: 'block' }} />}
         {error && <Alert severity="error" sx={{ mt: 1 }}>{error}</Alert>}
       </DialogContent>
       <DialogActions sx={{ flexWrap: 'wrap' }}>
-        {editable && <>
-          <Button component="label" disabled={saving}
-            sx={{ position: 'relative', overflow: 'hidden', '&:focus-within': { outline: '2px solid', outlineColor: 'primary.main' } }}>
-            Replace photo
-            <Box component="input" type="file" accept="image/*" onChange={pick} disabled={saving} aria-label={`Replace photo of ${name}`}
-              sx={{ position: 'absolute', width: 1, height: 1, opacity: 0, clipPath: 'inset(50%)' }} />
-          </Button>
-          <Button color="error" disabled={saving} onClick={() => void changePhoto()}>Remove photo</Button>
-        </>}
-        <Button onClick={() => setOpen(false)} disabled={saving}>Close</Button>
+        {editable && <Button color="error" disabled={saving} onClick={() => void removePhoto()}>Remove photo</Button>}
+        <Button onClick={() => setSelected(undefined)} disabled={saving}>Close</Button>
       </DialogActions>
     </Dialog>
   </Stack>
