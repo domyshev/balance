@@ -94,8 +94,10 @@ Token clients use `read` to fetch photos and `journal:write` to change them.
 
 ## Food pauses
 
-Use `POST /v1/food-pauses` to record a completed interval for your account.
-Send both instants in RFC 3339 and include an IANA time zone for display.
+Use `POST /v1/food-pauses` to record a completed interval or start an open pause.
+Send RFC 3339 timestamps and include an IANA time zone for display. To start
+an open pause, omit `endedAt`. An account may have one open pause at a time.
+To finish it, send both instants with `PUT /v1/food-pauses/{id}`.
 The end must be strictly after the start. The API returns both timestamps
 in UTC and preserves the zone. Supply the offset that applies to each endpoint
 when entering local times across a daylight saving transition.

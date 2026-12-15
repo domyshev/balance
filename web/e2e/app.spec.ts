@@ -611,3 +611,42 @@ test('filters the food catalog and attaches a photo to a product', async ({ page
   await expect(page.getByRole('dialog')).toBeVisible()
   await expect(page.getByRole('dialog').getByRole('img', { name: 'My apple' })).toBeVisible()
 })
+
+test('starts a food pause without an end and finishes it later', async ({ page }) => {
+  await mockBaseApi(page)
+  let pause: components['schemas']['FoodPause'] | undefined
+  await page.route(/\/v1\/food-pauses(?:\?|$)/, async (route) => {
+    if (route.request().method() === 'POST') {
+      const input = route.request().postDataJSON() as components['schemas']['FoodPauseInput']
+      expect(input).toEqual({ startedAt: '2026-12-15T17:51:00.000Z', timeZone: 'Europe/Madrid' })
+      pause = { ...input, id: 'ongoing' }
+      await fulfill(route, pause, 201)
+    } else await fulfill(route, { items: pause ? [pause] : [] })
+  })
+  await page.route('**/v1/food-pauses/ongoing', async (route) => {
+    expect(route.request().method()).toBe('PUT')
+    const input = route.request().postDataJSON() as components['schemas']['CompletedFoodPauseInput']
+    expect(input.endedAt).toBe('2026-12-16T07:51:00.000Z')
+    pause = { ...input, id: 'ongoing' }
+    await fulfill(route, pause)
+  })
+
+  await page.goto('/food-pauses')
+  await page.getByRole('button', { name: /^quick actions/i }).click()
+  await page.getByRole('button', { name: 'Add food pause' }).click()
+  const add = page.getByRole('dialog', { name: 'Add food pause' })
+  await add.getByRole('combobox', { name: 'Time zone' }).fill('Madrid')
+  await page.getByRole('option', { name: 'Europe/Madrid' }).click()
+  await add.getByLabel('Started at date').fill('15.12.26')
+  await add.getByLabel('Started at time').fill('18:51')
+  await add.getByRole('checkbox', { name: 'Still in progress' }).check()
+  await add.getByRole('button', { name: 'Save' }).click()
+  await expect(page.getByRole('heading', { name: 'In progress' })).toBeVisible()
+
+  await page.getByRole('button', { name: 'Finish pause' }).click()
+  const finish = page.getByRole('dialog', { name: 'Finish food pause' })
+  await finish.getByLabel('Ended at date').fill('16.12.26')
+  await finish.getByLabel('Ended at time').fill('08:51')
+  await finish.getByRole('button', { name: 'Save' }).click()
+  await expect(page.getByRole('heading', { name: '14 h' })).toBeVisible()
+})

@@ -125,6 +125,10 @@ export const healthApi = createApi({
       query: (body) => ({ url: '/v1/food-pauses', method: 'POST', body }),
       invalidatesTags: (_result, error) => error ? [] : ['FoodPauses'],
     }),
+    finishFoodPause: builder.mutation<FoodPause, { id: string; input: Schemas['CompletedFoodPauseInput'] }>({
+      query: ({ id, input }) => ({ url: `/v1/food-pauses/${encodeURIComponent(id)}`, method: 'PUT', body: input }),
+      invalidatesTags: (_result, error) => error ? [] : ['FoodPauses'],
+    }),
     getMeals: builder.query<Schemas['MealList'], JournalPage>({
       query: (page) => ({ url: journalURL('/v1/meals', page) }),
       providesTags: ['Meals'],
@@ -200,6 +204,7 @@ export const healthApi = createApi({
 
 export const {
   useCreateFoodPauseMutation,
+  useFinishFoodPauseMutation,
   useCreateMealMutation,
   useGetFoodPausesQuery,
   useGetMealsQuery,

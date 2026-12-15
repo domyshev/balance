@@ -308,6 +308,7 @@ export interface paths {
             cookie?: never;
         };
         get: operations["getFoodPause"];
+        /** @description Requires endedAt. Use this operation to finish an open pause. */
         put: operations["replaceFoodPause"];
         post?: never;
         delete: operations["deleteFoodPause"];
@@ -800,13 +801,20 @@ export interface components {
             startedAt: string;
             /**
              * Format: date-time
-             * @description RFC 3339 instant strictly after startedAt.
+             * @description RFC 3339 instant strictly after startedAt. Omit to start an open pause.
              */
-            endedAt: string;
+            endedAt?: string;
             /**
              * @description IANA time zone used to display the interval.
              * @example Europe/Madrid
              */
+            timeZone: string;
+        };
+        CompletedFoodPauseInput: {
+            /** Format: date-time */
+            startedAt: string;
+            /** Format: date-time */
+            endedAt: string;
             timeZone: string;
         };
         FoodPause: {
@@ -819,9 +827,9 @@ export interface components {
             startedAt: string;
             /**
              * Format: date-time
-             * @description End instant in UTC.
+             * @description End instant in UTC. Absent for an open pause.
              */
-            endedAt: string;
+            endedAt?: string;
             /** @description IANA time zone used to display the interval. */
             timeZone: string;
         };
@@ -2312,6 +2320,13 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description An open pause already exists for this account */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             503: components["responses"]["ServiceUnavailable"];
         };
     };
@@ -2365,7 +2380,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["FoodPauseInput"];
+                "application/json": components["schemas"]["CompletedFoodPauseInput"];
             };
         };
         responses: {

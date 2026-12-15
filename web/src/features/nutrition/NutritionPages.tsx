@@ -1,10 +1,10 @@
 import { useState, type ReactNode } from 'react'
 import { Alert, Box, Button, Card, CardContent, CircularProgress, Stack, TextField, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material'
 
-import { useGetFoodCatalogQuery, useGetFoodPausesQuery, useGetMealsQuery, useGetWeighInsQuery, type CatalogScope, type FoodPortion, type WeighIn } from '../../api/healthApi'
+import { useGetFoodCatalogQuery, useGetFoodPausesQuery, useGetMealsQuery, useGetWeighInsQuery, type CatalogScope, type FoodPause, type FoodPortion, type WeighIn } from '../../api/healthApi'
 import { CatalogDetails } from './CatalogDetails'
 import { FoodPhoto } from './FoodPhoto'
-import { WeighInDialog } from './JournalDialogs'
+import { FoodPauseDialog, WeighInDialog } from './JournalDialogs'
 import { displayDateTime } from './time'
 
 const pageSize = 20
@@ -77,19 +77,25 @@ function durationLabel(start: string, end: string) {
 
 export function FoodPausesPage() {
   const [page, setPage] = useState(0)
+  const [finishing, setFinishing] = useState<FoodPause>()
   const { currentData, isFetching, isError, refetch } = useGetFoodPausesQuery({ limit: pageSize + 1, offset: page * pageSize }, { refetchOnMountOrArgChange: true })
-  return <JournalList items={currentData?.items} emptyMessage="No food pauses recorded yet." loading={isFetching} failed={isError}
+  return <><JournalList items={currentData?.items} emptyMessage="No food pauses recorded yet." loading={isFetching} failed={isError}
     retry={() => void refetch()} page={page} setPage={setPage} renderItem={(pause) => <>
-      <Typography component="h2" variant="h6">{durationLabel(pause.startedAt, pause.endedAt)}</Typography>
+      <Typography component="h2" variant="h6">{pause.endedAt ? durationLabel(pause.startedAt, pause.endedAt) : 'In progress'}</Typography>
       <Box component="dl" sx={{ display: 'grid', gridTemplateColumns: 'max-content 1fr', columnGap: 2, rowGap: 0.5, my: 1, '& dd': { m: 0 } }}>
         <Typography component="dt" variant="body2" color="text.secondary">Started</Typography>
         <Typography component="dd" variant="body2"><time dateTime={pause.startedAt}>{displayDateTime(pause.startedAt, pause.timeZone)}</time></Typography>
-        <Typography component="dt" variant="body2" color="text.secondary">Ended</Typography>
-        <Typography component="dd" variant="body2"><time dateTime={pause.endedAt}>{displayDateTime(pause.endedAt, pause.timeZone)}</time></Typography>
+        {pause.endedAt && <>
+          <Typography component="dt" variant="body2" color="text.secondary">Ended</Typography>
+          <Typography component="dd" variant="body2"><time dateTime={pause.endedAt}>{displayDateTime(pause.endedAt, pause.timeZone)}</time></Typography>
+        </>}
       </Box>
       <Typography variant="caption" color="text.secondary">{pause.timeZone}</Typography>
+      {!pause.endedAt && <Box sx={{ mt: 1 }}><Button size="small" onClick={() => setFinishing(pause)}>Finish pause</Button></Box>}
     </>}
   />
+  {finishing && <FoodPauseDialog record={finishing} onClose={() => setFinishing(undefined)} onSaved={() => setFinishing(undefined)} />}
+  </>
 }
 
 export function FoodCatalogPage() {

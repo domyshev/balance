@@ -243,7 +243,7 @@ func TestJournalWithPostgreSQL(t *testing.T) {
 		t.Fatalf("other account can see food pause: %+v", pauses.Items)
 	}
 	request("GET", "/v1/food-pauses?from=2026-10-25T00:30:00Z&before=2026-10-25T01:00:00Z", "", otherCookie, "", 200, &pauses)
-	if len(pauses.Items) != 1 || pauses.Items[0] != pause {
+	if len(pauses.Items) != 1 || pauses.Items[0].ID != pause.ID || !pauses.Items[0].EndedAt.Equal(*pause.EndedAt) {
 		t.Fatalf("could not list the saved food pause by start time: %+v", pauses.Items)
 	}
 	var updatedPause health.FoodPause
@@ -253,6 +253,17 @@ func TestJournalWithPostgreSQL(t *testing.T) {
 	}
 	request("DELETE", pausePath, "", nil, mealWriter.Token, 204, nil)
 	request("GET", pausePath, "", otherCookie, "", 404, nil)
+
+	openBody := `{"startedAt":"2026-12-15T18:51:00+01:00","timeZone":"Europe/Madrid"}`
+	var active health.FoodPause
+	request("POST", "/v1/food-pauses", openBody, otherCookie, "", 201, &active)
+	if active.EndedAt != nil {
+		t.Fatal("an open pause gained an end timestamp")
+	}
+	request("POST", "/v1/food-pauses", openBody, nil, mealWriter.Token, 409, nil)
+	request("PUT", "/v1/food-pauses/"+active.ID, openBody, otherCookie, "", 400, nil)
+	request("PUT", "/v1/food-pauses/"+active.ID, strings.TrimSuffix(openBody, "}")+`,"endedAt":"2026-12-16T08:30:00+01:00"}`, otherCookie, "", 200, nil)
+	request("POST", "/v1/food-pauses", openBody, otherCookie, "", 201, nil)
 
 	if _, err := admin.Exec(ctx, "UPDATE api_tokens SET created_at = now() - interval '2 days', expires_at = now() - interval '1 day' WHERE id = $1", reader.ID); err != nil {
 		t.Fatal(err)

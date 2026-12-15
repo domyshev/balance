@@ -151,6 +151,10 @@ func (s *Server) handleFoodPauses(w http.ResponseWriter, r *http.Request) {
 	case http.MethodPost, http.MethodPut:
 		var input health.FoodPauseInput
 		if s.decodeJSON(w, r, &input) {
+			if id != "" && input.EndedAt == nil {
+				s.writeJournalError(w, r, fmt.Errorf("%w: endedAt is required when replacing a food pause", health.ErrInvalidJournal))
+				return
+			}
 			pause, err := repo.SaveFoodPause(ctx, userID, id, input)
 			s.writeJournalResult(w, r, journalSaveStatus(id), pause, err)
 		}
@@ -295,6 +299,8 @@ func (s *Server) writeJournalError(w http.ResponseWriter, r *http.Request, err e
 	switch {
 	case errors.Is(err, health.ErrInvalidJournal):
 		s.writeError(w, r, http.StatusBadRequest, "invalid_request", err.Error())
+	case errors.Is(err, health.ErrFoodPauseAlreadyOpen):
+		s.writeError(w, r, http.StatusConflict, "food_pause_already_open", err.Error())
 	case errors.Is(err, health.ErrNotFound):
 		s.writeError(w, r, http.StatusNotFound, "not_found", "Record not found")
 	default:

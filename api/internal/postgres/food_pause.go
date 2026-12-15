@@ -2,8 +2,10 @@ package postgres
 
 import (
 	"context"
+	"errors"
 
 	"github.com/domyshev-labs/health-hub/api/internal/health"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 const foodPauseColumns = `id, started_at, ended_at, time_zone`
@@ -12,7 +14,10 @@ func scanFoodPause(row journalScanner) (health.FoodPause, error) {
 	var pause health.FoodPause
 	err := row.Scan(&pause.ID, &pause.StartedAt, &pause.EndedAt, &pause.TimeZone)
 	pause.StartedAt = pause.StartedAt.UTC()
-	pause.EndedAt = pause.EndedAt.UTC()
+	if pause.EndedAt != nil {
+		end := pause.EndedAt.UTC()
+		pause.EndedAt = &end
+	}
 	return pause, journalRecordError(err)
 }
 
@@ -37,9 +42,14 @@ func (s *Store) SaveFoodPause(ctx context.Context, userID, id string, input heal
 		return health.FoodPause{}, err
 	}
 	if id == "" {
-		return scanFoodPause(s.pool.QueryRow(ctx, `INSERT INTO food_pauses (user_id, started_at, ended_at, time_zone)
+		pause, err := scanFoodPause(s.pool.QueryRow(ctx, `INSERT INTO food_pauses (user_id, started_at, ended_at, time_zone)
 			VALUES ($1, $2, $3, $4) RETURNING `+foodPauseColumns,
 			userID, input.StartedAt, input.EndedAt, input.TimeZone))
+		var pgError *pgconn.PgError
+		if errors.As(err, &pgError) && pgError.ConstraintName == "food_pauses_one_open_per_user_idx" {
+			return health.FoodPause{}, health.ErrFoodPauseAlreadyOpen
+		}
+		return pause, err
 	}
 	return scanFoodPause(s.pool.QueryRow(ctx, `UPDATE food_pauses SET started_at = $3, ended_at = $4, time_zone = $5
 		WHERE user_id = $1 AND id = $2 RETURNING `+foodPauseColumns,

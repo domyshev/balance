@@ -411,6 +411,7 @@ paths:
         "400": {$ref: "#/components/responses/InvalidRequest"}
         "401": {$ref: "#/components/responses/Unauthenticated"}
         "403": {description: Insufficient API token permission or invalid origin}
+        "409": {description: An open pause already exists for this account}
         "503": {$ref: "#/components/responses/ServiceUnavailable"}
   /v1/food-pauses/{id}:
     parameters:
@@ -428,9 +429,10 @@ paths:
         "403": {description: Insufficient API token permission or invalid origin}
     put:
       operationId: replaceFoodPause
+      description: Requires endedAt. Use this operation to finish an open pause.
       security: [{sessionCookie: []}, {apiToken: []}]
       x-api-token-scope: "journal:write"
-      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/FoodPauseInput"}}}}
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/CompletedFoodPauseInput"}}}}
       responses:
         "200": {description: Replaced, content: {application/json: {schema: {$ref: "#/components/schemas/FoodPause"}}}}
         "400": {$ref: "#/components/responses/InvalidRequest"}
@@ -983,19 +985,27 @@ components:
     FoodPauseInput:
       type: object
       additionalProperties: false
-      required: [startedAt, endedAt, timeZone]
+      required: [startedAt, timeZone]
       properties:
         startedAt: {type: string, format: date-time, description: RFC 3339 instant with UTC or a numeric offset.}
-        endedAt: {type: string, format: date-time, description: RFC 3339 instant strictly after startedAt.}
+        endedAt: {type: string, format: date-time, description: RFC 3339 instant strictly after startedAt. Omit to start an open pause.}
         timeZone: {type: string, minLength: 1, maxLength: 100, example: Europe/Madrid, description: IANA time zone used to display the interval.}
+    CompletedFoodPauseInput:
+      type: object
+      additionalProperties: false
+      required: [startedAt, endedAt, timeZone]
+      properties:
+        startedAt: {type: string, format: date-time}
+        endedAt: {type: string, format: date-time}
+        timeZone: {type: string, minLength: 1, maxLength: 100}
     FoodPause:
       type: object
       additionalProperties: false
-      required: [id, startedAt, endedAt, timeZone]
+      required: [id, startedAt, timeZone]
       properties:
         id: {type: string, format: uuid}
         startedAt: {type: string, format: date-time, description: Start instant in UTC.}
-        endedAt: {type: string, format: date-time, description: End instant in UTC.}
+        endedAt: {type: string, format: date-time, description: End instant in UTC. Absent for an open pause.}
         timeZone: {type: string, description: IANA time zone used to display the interval.}
     FoodPauseList:
       type: object

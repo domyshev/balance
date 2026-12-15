@@ -1,7 +1,7 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
-import { Alert, Autocomplete, Button, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, Stack, TextField, Typography } from '@mui/material'
+import { Alert, Autocomplete, Button, Checkbox, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, MenuItem, Stack, TextField, Typography } from '@mui/material'
 
-import { useCreateFoodPauseMutation, useCreateMealMutation, useCreateWeighInMutation, useGetFoodCatalogQuery, useSaveManualMeasurementMutation, useSaveWeighInCommentMutation, type FoodCatalogItem, type MealItemInput, type WeighIn } from '../../api/healthApi'
+import { useCreateFoodPauseMutation, useCreateMealMutation, useCreateWeighInMutation, useFinishFoodPauseMutation, useGetFoodCatalogQuery, useSaveManualMeasurementMutation, useSaveWeighInCommentMutation, type FoodCatalogItem, type FoodPause, type MealItemInput, type WeighIn } from '../../api/healthApi'
 import { deviceTimeZone, displayDateTime, localDateTime, localTimeOptions } from './time'
 
 type DialogProps = { onClose: () => void; onSaved: () => void }
@@ -105,35 +105,51 @@ export function JournalDialog({ title, children, onSubmit, onClose, saving, read
   </Dialog>
 }
 
-export function FoodPauseDialog({ onClose, onSaved }: DialogProps) {
-  const [timeZone, setTimeZone] = useState(deviceTimeZone)
+export function FoodPauseDialog({ record, onClose, onSaved }: DialogProps & { record?: FoodPause }) {
+  const [timeZone, setTimeZone] = useState(record?.timeZone ?? deviceTimeZone)
   const [start, setStart] = useState<LocalTime>({ value: '' })
-  const [end, setEnd] = useState<LocalTime>(initialTime)
-  const [save, state] = useCreateFoodPauseMutation()
+  const [end, setEnd] = useState<LocalTime>(() => {
+    const now = initialTime()
+    return record ? { ...now, value: localDateTime(new Date(now.instant), record.timeZone) } : now
+  })
+  const [stillOpen, setStillOpen] = useState(false)
+  const [create, createState] = useCreateFoodPauseMutation()
+  const [finish, finishState] = useFinishFoodPauseMutation()
+  const state = record ? finishState : createState
   const startOptions = localTimeOptions(start.value, timeZone)
   const endOptions = localTimeOptions(end.value, timeZone)
-  const startedAt = selectedInstant(start, startOptions)
-  const endedAt = selectedInstant(end, endOptions)
+  const startedAt = record?.startedAt ?? selectedInstant(start, startOptions)
+  const endedAt = stillOpen ? undefined : selectedInstant(end, endOptions)
   const invalidOrder = startedAt !== undefined && endedAt !== undefined && Date.parse(startedAt) >= Date.parse(endedAt)
+  const ready = Boolean(startedAt && (endedAt || stillOpen) && !invalidOrder)
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!startedAt || !endedAt || invalidOrder || state.isLoading) return
-    const result = await save({ startedAt, endedAt, timeZone })
-    if ('data' in result) onSaved()
+    if (!startedAt || !ready || state.isLoading) return
+    const input = { startedAt, timeZone }
+    if (!record) {
+      const result = await create({ ...input, endedAt })
+      if ('data' in result) onSaved()
+    } else if (endedAt) {
+      const result = await finish({ id: record.id, input: { ...input, endedAt } })
+      if ('data' in result) onSaved()
+    }
   }
 
-  return <JournalDialog title="Add food pause" onClose={onClose} onSubmit={(event) => void submit(event)}
-    saving={state.isLoading} ready={Boolean(startedAt && endedAt && !invalidOrder)}
+  return <JournalDialog title={record ? 'Finish food pause' : 'Add food pause'} onClose={onClose} onSubmit={(event) => void submit(event)}
+    saving={state.isLoading} ready={ready}
     error={state.error && ('data' in state.error ? state.error.data.message : 'Could not save your food pause.')}
   >
-    <Autocomplete disableClearable options={timeZones} value={timeZone} onChange={(_event, zone) => {
-      setTimeZone(zone)
-      setStart({ value: start.value })
-      setEnd({ value: end.value })
-    }} renderInput={(params) => <TextField {...params} label="Time zone" />} />
-    <DateTimeField label="Started at" value={start} options={startOptions} onChange={setStart} timeZone={timeZone} />
-    <DateTimeField label="Ended at" value={end} options={endOptions} onChange={setEnd} timeZone={timeZone} />
+    {record ? <Typography variant="body2">Started {displayDateTime(record.startedAt, timeZone)}</Typography> : <>
+      <Autocomplete disableClearable options={timeZones} value={timeZone} onChange={(_event, zone) => {
+        setTimeZone(zone)
+        setStart({ value: start.value })
+        setEnd({ value: end.value })
+      }} renderInput={(params) => <TextField {...params} label="Time zone" />} />
+      <DateTimeField label="Started at" value={start} options={startOptions} onChange={setStart} timeZone={timeZone} />
+      <FormControlLabel label="Still in progress" control={<Checkbox checked={stillOpen} onChange={(event) => setStillOpen(event.target.checked)} />} />
+    </>}
+    {!stillOpen && <DateTimeField label="Ended at" value={end} options={endOptions} onChange={setEnd} timeZone={timeZone} />}
     {invalidOrder && <Alert severity="error">The end must be after the start.</Alert>}
   </JournalDialog>
 }
