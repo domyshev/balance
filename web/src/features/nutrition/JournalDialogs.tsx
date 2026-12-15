@@ -1,7 +1,7 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { Alert, Autocomplete, Button, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, Stack, TextField, Typography } from '@mui/material'
 
-import { useCreateFoodPauseMutation, useCreateMealMutation, useGetFoodCatalogQuery, type FoodCatalogItem, type MealItemInput } from '../../api/healthApi'
+import { useCreateFoodPauseMutation, useCreateMealMutation, useCreateWeighInMutation, useGetFoodCatalogQuery, useSaveWeighInCommentMutation, type FoodCatalogItem, type MealItemInput, type WeighIn } from '../../api/healthApi'
 import { deviceTimeZone, displayDateTime, localDateTime, localTimeOptions } from './time'
 
 type DialogProps = { onClose: () => void; onSaved: () => void }
@@ -27,19 +27,22 @@ function DateTimeField({ label, value, options, timeZone, onChange }: {
   timeZone: string
   onChange: (value: LocalTime) => void
 }) {
-  const missingTime = value.value !== '' && options.length === 0
+  const [date = '', clock = ''] = value.value.split('T')
+  const completeClock = /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(clock)
+  const missingTime = date !== '' && completeClock && options.length === 0
+  const invalidClock = clock.length === 5 && !completeClock
   return <>
-    <TextField
-      label={label}
-      required
-      type="datetime-local"
-      value={value.value}
-      onChange={(event) => onChange({ value: event.target.value })}
-      error={missingTime}
-      helperText={missingTime ? 'This time does not exist in the selected time zone.' : undefined}
-      slotProps={{ inputLabel: { shrink: true } }}
-      fullWidth
-    />
+    <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
+      <TextField label={`${label} date`} required type="date" value={date}
+        onChange={(event) => onChange({ value: `${event.target.value}T${clock}` })}
+        slotProps={{ inputLabel: { shrink: true } }} fullWidth />
+      <TextField label={`${label} time`} required placeholder="HH:mm" value={clock}
+        onChange={(event) => onChange({ value: `${date}T${event.target.value.replace(/^(\d{2})(\d{2})$/, '$1:$2')}` })}
+        error={missingTime || invalidClock}
+        helperText={missingTime ? 'This time does not exist in the selected time zone.' : '24-hour time'}
+        slotProps={{ htmlInput: { maxLength: 5, pattern: '(?:[01][0-9]|2[0-3]):[0-5][0-9]' } }}
+        fullWidth />
+    </Stack>
     {options.length > 1 && <TextField
       select
       required
@@ -218,5 +221,45 @@ export function MealDialog({ onClose, onSaved }: DialogProps) {
       onRemove={() => setItems((current) => current.filter((entry) => entry.id !== item.id))}
     />)}
     {items.length < 50 && <Button onClick={() => { setItems([...items, emptyItem(nextId)]); setNextId(nextId + 1) }} sx={{ alignSelf: 'flex-start' }}>Add another food</Button>}
+  </JournalDialog>
+}
+
+export function WeighInDialog({ record, onClose, onSaved }: DialogProps & { record?: WeighIn }) {
+  const [time, setTime] = useState<LocalTime>(initialTime)
+  const [weight, setWeight] = useState('')
+  const [comment, setComment] = useState(record?.comment ?? '')
+  const [create, createState] = useCreateWeighInMutation()
+  const [update, updateState] = useSaveWeighInCommentMutation()
+  const state = record ? updateState : createState
+  const options = localTimeOptions(time.value, deviceTimeZone)
+  const measuredAt = selectedInstant(time, options)
+  const weightKg = Number(weight)
+  const commentTooLong = Array.from(comment).length > 4000
+  const ready = !commentTooLong && (record ? comment !== (record.comment ?? '') : Boolean(measuredAt && weightKg > 0 && weightKg <= 1000))
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!ready || state.isLoading) return
+    if (record) {
+      const result = await update({ id: record.id, comment })
+      if ('data' in result) onSaved()
+    } else if (measuredAt) {
+      const result = await create({ measuredAt, weightKg, comment, source: 'manual' })
+      if ('data' in result) onSaved()
+    }
+  }
+
+  return <JournalDialog title={record ? 'Edit weigh-in comment' : 'Add weigh-in'} onClose={onClose} onSubmit={(event) => void submit(event)}
+    saving={state.isLoading} ready={ready}
+    error={state.error && ('data' in state.error ? state.error.data.message : 'Could not save your weigh-in.')}
+  >
+    {!record && <>
+      <TextField required label="Weight (kg)" type="number" value={weight} onChange={(event) => setWeight(event.target.value)}
+        slotProps={{ htmlInput: { min: 0, max: 1000, step: 'any', inputMode: 'decimal' } }} />
+      <DateTimeField label="Measured at" value={time} options={options} onChange={setTime} timeZone={deviceTimeZone} />
+      <Typography variant="caption" color="text.secondary">{deviceTimeZone}</Typography>
+    </>}
+    <TextField label="Comment (optional)" multiline minRows={3} maxRows={7} value={comment} onChange={(event) => setComment(event.target.value)}
+      autoFocus={Boolean(record)} error={commentTooLong} helperText={commentTooLong ? 'Use 4,000 characters or fewer.' : undefined} />
   </JournalDialog>
 }

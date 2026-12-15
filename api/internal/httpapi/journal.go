@@ -24,9 +24,10 @@ func (s *Server) registerJournalRoutes(mux *http.ServeMux) {
 	for _, path := range []string{"GET /v1/food-pauses", "POST /v1/food-pauses", "GET /v1/food-pauses/{id}", "PUT /v1/food-pauses/{id}", "DELETE /v1/food-pauses/{id}"} {
 		mux.Handle(path, s.requireTokenOrSession(journalScope(path), http.HandlerFunc(s.handleFoodPauses)))
 	}
-	for _, path := range []string{"GET /v1/weigh-ins", "POST /v1/weigh-ins", "GET /v1/weigh-ins/{id}", "DELETE /v1/weigh-ins/{id}"} {
+	for _, path := range []string{"GET /v1/weigh-ins", "POST /v1/weigh-ins", "GET /v1/weigh-ins/{id}", "PUT /v1/weigh-ins/{id}/comment", "DELETE /v1/weigh-ins/{id}"} {
 		mux.Handle(path, s.requireTokenOrSession(journalScope(path), http.HandlerFunc(s.handleWeighIns)))
 	}
+	s.registerFoodPhotoRoutes(mux)
 	mux.Handle("POST /v1/integrations/home-assistant/weigh-ins", s.requireBearer(auth.ScopeWeighInIngest, http.HandlerFunc(s.handleWeighInIngest)))
 }
 
@@ -76,7 +77,12 @@ func (s *Server) handleFoodCatalog(w http.ResponseWriter, r *http.Request) {
 			s.writeJournalError(w, r, fmt.Errorf("%w: invalid search text", health.ErrInvalidJournal))
 			return
 		}
-		items, err := repo.ListCatalog(ctx, userID, search, page)
+		scope := r.URL.Query().Get("scope")
+		if scope != "" && scope != "all" && scope != "mine" && scope != "shared" {
+			s.writeJournalError(w, r, fmt.Errorf("%w: scope must be all, mine, or shared", health.ErrInvalidJournal))
+			return
+		}
+		items, err := repo.ListCatalog(ctx, userID, search, scope, page)
 		s.writeJournalResult(w, r, http.StatusOK, map[string]any{"items": items}, err)
 	case http.MethodPost, http.MethodPut:
 		var input health.CatalogInput
@@ -173,6 +179,19 @@ func (s *Server) handleWeighIns(w http.ResponseWriter, r *http.Request) {
 		s.writeJournalResult(w, r, http.StatusOK, map[string]any{"items": items}, err)
 	case http.MethodPost:
 		s.saveWeighIn(w, r, repo, userID, false)
+	case http.MethodPut:
+		var input struct {
+			Comment *string `json:"comment"`
+		}
+		if !s.decodeJSON(w, r, &input) {
+			return
+		}
+		if input.Comment == nil {
+			s.writeJournalError(w, r, fmt.Errorf("%w: comment must be a string", health.ErrInvalidJournal))
+			return
+		}
+		item, err := repo.SaveWeighInComment(ctx, userID, id, *input.Comment)
+		s.writeJournalResult(w, r, http.StatusOK, item, err)
 	case http.MethodDelete:
 		s.writeJournalResult(w, r, http.StatusNoContent, nil, repo.DeleteWeighIn(ctx, userID, id))
 	}

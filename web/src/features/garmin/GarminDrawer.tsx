@@ -147,7 +147,7 @@ export function GarminDrawer({ open, onClose }: GarminDrawerProps) {
             <strong>{displayConnected ? 'Connected' : reconnectRequired ? 'Reconnect required' : 'Not connected'}</strong>
             {connection?.garminEmail && <div>{connection.garminEmail}</div>}
             {connection?.lastSuccessfulSyncAt && (
-              <div title={connection.lastSuccessfulSyncAt}>Last sync {new Date(connection.lastSuccessfulSyncAt).toLocaleString()}</div>
+              <div title={connection.lastSuccessfulSyncAt}>Last sync {new Date(connection.lastSuccessfulSyncAt).toLocaleString(undefined, { hourCycle: 'h23' })}</div>
             )}
           </Alert>
         )}
@@ -167,7 +167,7 @@ export function GarminDrawer({ open, onClose }: GarminDrawerProps) {
             <Stack spacing={2}>
               <Typography sx={{ fontWeight: 700 }}>Garmin MFA required</Typography>
               <Typography color="text.secondary" variant="body2">
-                Enter the code from Garmin. This challenge stays only in memory and expires{challenge.expiresAt ? ` at ${new Date(challenge.expiresAt).toLocaleTimeString()}` : ' shortly'}.
+                Enter the code from Garmin. This challenge stays only in memory and expires{challenge.expiresAt ? ` at ${new Date(challenge.expiresAt).toLocaleTimeString(undefined, { hourCycle: 'h23' })}` : ' shortly'}.
               </Typography>
               <TextField
                 autoFocus

@@ -19,8 +19,8 @@ type catalogReader interface {
 }
 
 const catalogSelect = `
-	SELECT f.id, f.user_id = $1, f.shared, f.name, f.energy, f.recipe_yield,
-		COALESCE((SELECT jsonb_agg(i.snapshot ORDER BY i.position)
+	SELECT f.id, f.user_id = $1, f.shared, f.name, f.energy, f.recipe_yield, f.photo IS NOT NULL,
+		COALESCE((SELECT jsonb_agg(i.snapshot || jsonb_build_object('hasPhoto', i.photo IS NOT NULL) ORDER BY i.position)
 			FROM food_recipe_ingredients i WHERE i.food_id = f.id), '[]'::jsonb)
 	FROM food_catalog f
 	WHERE (f.user_id = $1 OR f.shared)`
@@ -29,7 +29,7 @@ func scanCatalog(row journalScanner) (health.CatalogItem, error) {
 	var food health.CatalogItem
 	var yield *health.Quantity
 	var ingredients []health.Portion
-	err := row.Scan(&food.ID, &food.Owned, &food.Shared, &food.Name, &food.Energy, &yield, &ingredients)
+	err := row.Scan(&food.ID, &food.Owned, &food.Shared, &food.Name, &food.Energy, &yield, &food.HasPhoto, &ingredients)
 	if yield != nil {
 		food.Recipe = &health.RecipeSnapshot{Yield: *yield, Ingredients: ingredients}
 	}
@@ -44,10 +44,11 @@ func readCatalogItem(ctx context.Context, db catalogReader, userID, id string) (
 	return scanCatalog(db.QueryRow(ctx, catalogSelect+` AND f.id = $2`, userID, id))
 }
 
-func (s *Store) ListCatalog(ctx context.Context, userID, search string, page health.JournalPage) ([]health.CatalogItem, error) {
+func (s *Store) ListCatalog(ctx context.Context, userID, search, scope string, page health.JournalPage) ([]health.CatalogItem, error) {
 	rows, err := s.pool.Query(ctx, catalogSelect+`
 		AND strpos(lower(f.name), lower($2)) > 0
-		ORDER BY lower(f.name), f.id LIMIT $3 OFFSET $4`, userID, search, page.Limit, page.Offset)
+		AND ($3 <> 'shared' OR f.shared) AND ($3 <> 'mine' OR f.user_id = $1)
+		ORDER BY lower(f.name), f.id LIMIT $4 OFFSET $5`, userID, search, scope, page.Limit, page.Offset)
 	if err != nil {
 		return nil, err
 	}
@@ -71,12 +72,12 @@ func (s *Store) SaveCatalogItem(ctx context.Context, userID, id string, input he
 	food := health.CatalogItem{Owned: true, Shared: input.Shared}
 	if id == "" {
 		err = tx.QueryRow(ctx, `INSERT INTO food_catalog (user_id, name, shared, energy, recipe_yield)
-			VALUES ($1, $2, $3, $4, $5) RETURNING id`,
-			userID, input.Name, input.Shared, input.Energy, yield).Scan(&food.ID)
+			VALUES ($1, $2, $3, $4, $5) RETURNING id, photo IS NOT NULL`,
+			userID, input.Name, input.Shared, input.Energy, yield).Scan(&food.ID, &food.HasPhoto)
 	} else {
 		err = tx.QueryRow(ctx, `UPDATE food_catalog SET name = $3, shared = $4, energy = $5, recipe_yield = $6
-			WHERE user_id = $1 AND id = $2 RETURNING id`,
-			userID, id, input.Name, input.Shared, input.Energy, yield).Scan(&food.ID)
+			WHERE user_id = $1 AND id = $2 RETURNING id, photo IS NOT NULL`,
+			userID, id, input.Name, input.Shared, input.Energy, yield).Scan(&food.ID, &food.HasPhoto)
 	}
 	if err != nil {
 		return health.CatalogItem{}, journalRecordError(err)
@@ -86,14 +87,20 @@ func (s *Store) SaveCatalogItem(ctx context.Context, userID, id string, input he
 		return health.CatalogItem{}, err
 	}
 	if id != "" {
-		if _, err := tx.Exec(ctx, `DELETE FROM food_recipe_ingredients WHERE food_id = $1`, id); err != nil {
+		ingredientCount := 0
+		if food.Recipe != nil {
+			ingredientCount = len(food.Recipe.Ingredients)
+		}
+		if _, err := tx.Exec(ctx, `DELETE FROM food_recipe_ingredients WHERE food_id = $1 AND position >= $2`, id, ingredientCount); err != nil {
 			return health.CatalogItem{}, err
 		}
 	}
 	if food.Recipe != nil {
 		for position, ingredient := range food.Recipe.Ingredients {
-			if _, err := tx.Exec(ctx, `INSERT INTO food_recipe_ingredients (food_id, position, snapshot) VALUES ($1, $2, $3)`,
-				food.ID, position, ingredient); err != nil {
+			if err := tx.QueryRow(ctx, `INSERT INTO food_recipe_ingredients (food_id, position, snapshot) VALUES ($1, $2, $3)
+				ON CONFLICT (food_id, position) DO UPDATE SET snapshot = EXCLUDED.snapshot,
+					photo = CASE WHEN `+samePhotoFood("food_recipe_ingredients")+` THEN food_recipe_ingredients.photo END
+				RETURNING photo IS NOT NULL`, food.ID, position, ingredient).Scan(&food.Recipe.Ingredients[position].HasPhoto); err != nil {
 				return health.CatalogItem{}, err
 			}
 		}
@@ -142,14 +149,14 @@ func (s *Store) DeleteCatalogItem(ctx context.Context, userID, id string) error 
 }
 
 const mealSelect = `
-	SELECT m.id, m.eaten_at, m.name,
-		COALESCE((SELECT jsonb_agg(i.snapshot ORDER BY i.position)
+	SELECT m.id, m.eaten_at, m.name, m.photo IS NOT NULL,
+		COALESCE((SELECT jsonb_agg(i.snapshot || jsonb_build_object('hasPhoto', i.photo IS NOT NULL) ORDER BY i.position)
 			FROM meal_items i WHERE i.meal_id = m.id), '[]'::jsonb)
 	FROM meals m WHERE m.user_id = $1`
 
 func scanMeal(row journalScanner) (health.Meal, error) {
 	var meal health.Meal
-	err := row.Scan(&meal.ID, &meal.EatenAt, &meal.Name, &meal.Items)
+	err := row.Scan(&meal.ID, &meal.EatenAt, &meal.Name, &meal.HasPhoto, &meal.Items)
 	meal.Calories = health.SumCalories(meal.Items)
 	meal.EatenAt = meal.EatenAt.UTC()
 	return meal, journalRecordError(err)
@@ -183,19 +190,19 @@ func (s *Store) SaveMeal(ctx context.Context, userID, id string, input health.Me
 
 	meal := health.Meal{Name: input.Name, EatenAt: input.EatenAt.UTC(), Items: make([]health.Portion, 0, len(input.Items))}
 	if id == "" {
-		err = tx.QueryRow(ctx, `INSERT INTO meals (user_id, eaten_at, name) VALUES ($1, $2, $3) RETURNING id, eaten_at`,
-			userID, meal.EatenAt, meal.Name).Scan(&meal.ID, &meal.EatenAt)
+		err = tx.QueryRow(ctx, `INSERT INTO meals (user_id, eaten_at, name) VALUES ($1, $2, $3) RETURNING id, eaten_at, photo IS NOT NULL`,
+			userID, meal.EatenAt, meal.Name).Scan(&meal.ID, &meal.EatenAt, &meal.HasPhoto)
 	} else {
 		err = tx.QueryRow(ctx, `UPDATE meals SET eaten_at = $3, name = $4
-			WHERE user_id = $1 AND id = $2 RETURNING id, eaten_at`,
-			userID, id, meal.EatenAt, meal.Name).Scan(&meal.ID, &meal.EatenAt)
+			WHERE user_id = $1 AND id = $2 RETURNING id, eaten_at, photo IS NOT NULL`,
+			userID, id, meal.EatenAt, meal.Name).Scan(&meal.ID, &meal.EatenAt, &meal.HasPhoto)
 	}
 	if err != nil {
 		return health.Meal{}, journalRecordError(err)
 	}
 	meal.EatenAt = meal.EatenAt.UTC()
 	if id != "" {
-		if _, err := tx.Exec(ctx, `DELETE FROM meal_items WHERE meal_id = $1`, id); err != nil {
+		if _, err := tx.Exec(ctx, `DELETE FROM meal_items WHERE meal_id = $1 AND position >= $2`, id, len(input.Items)); err != nil {
 			return health.Meal{}, err
 		}
 	}
@@ -219,8 +226,10 @@ func (s *Store) SaveMeal(ctx context.Context, userID, id string, input health.Me
 			return health.Meal{}, fmt.Errorf("meal item %d: %w", index+1, err)
 		}
 		portion := health.Portion{CatalogItemID: item.CatalogItemID, Food: food, Quantity: item.Quantity, Calories: calories}
-		if _, err := tx.Exec(ctx, `INSERT INTO meal_items (meal_id, position, snapshot) VALUES ($1, $2, $3)`,
-			meal.ID, index, portion); err != nil {
+		if err := tx.QueryRow(ctx, `INSERT INTO meal_items (meal_id, position, snapshot) VALUES ($1, $2, $3)
+			ON CONFLICT (meal_id, position) DO UPDATE SET snapshot = EXCLUDED.snapshot,
+				photo = CASE WHEN `+samePhotoFood("meal_items")+` THEN meal_items.photo END
+			RETURNING photo IS NOT NULL`, meal.ID, index, portion).Scan(&portion.HasPhoto); err != nil {
 			return health.Meal{}, err
 		}
 		meal.Items = append(meal.Items, portion)
@@ -229,15 +238,20 @@ func (s *Store) SaveMeal(ctx context.Context, userID, id string, input health.Me
 	return meal, tx.Commit(ctx)
 }
 
+func samePhotoFood(table string) string {
+	return table + `.snapshot #>> '{food,name}' = EXCLUDED.snapshot #>> '{food,name}' AND ` +
+		table + `.snapshot ->> 'catalogItemId' IS NOT DISTINCT FROM EXCLUDED.snapshot ->> 'catalogItemId'`
+}
+
 func (s *Store) DeleteMeal(ctx context.Context, userID, id string) error {
 	return journalDeleteResult(s.pool.Exec(ctx, `DELETE FROM meals WHERE user_id = $1 AND id = $2`, userID, id))
 }
 
-const weighInColumns = `id, measured_at, weight_kg, composition, source, COALESCE(source_event_id, '')`
+const weighInColumns = `id, measured_at, weight_kg, composition, source, COALESCE(source_event_id, ''), comment`
 
 func scanWeighIn(row journalScanner) (health.WeighIn, error) {
 	var item health.WeighIn
-	err := row.Scan(&item.ID, &item.MeasuredAt, &item.WeightKg, &item.Composition, &item.Source, &item.SourceEventID)
+	err := row.Scan(&item.ID, &item.MeasuredAt, &item.WeightKg, &item.Composition, &item.Source, &item.SourceEventID, &item.Comment)
 	item.MeasuredAt = item.MeasuredAt.UTC()
 	return item, journalRecordError(err)
 }
@@ -263,11 +277,11 @@ func (s *Store) CreateWeighIn(ctx context.Context, userID string, input health.W
 		return health.WeighIn{}, false, err
 	}
 	item, err := scanWeighIn(s.pool.QueryRow(ctx, `
-		INSERT INTO weigh_ins (user_id, measured_at, weight_kg, composition, source, source_event_id)
-		SELECT u.id, $2, $3, $4, $5, NULLIF($6, '')
+		INSERT INTO weigh_ins (user_id, measured_at, weight_kg, composition, source, source_event_id, comment)
+		SELECT u.id, $2, $3, $4, $5, NULLIF($6, ''), $7
 		FROM users u WHERE u.id = $1 AND u.status = 'active'
 		ON CONFLICT (user_id, source, source_event_id) DO NOTHING
-		RETURNING `+weighInColumns, userID, input.MeasuredAt, input.WeightKg, input.Composition, input.Source, input.SourceEventID))
+		RETURNING `+weighInColumns, userID, input.MeasuredAt, input.WeightKg, input.Composition, input.Source, input.SourceEventID, input.Comment))
 	if errors.Is(err, health.ErrNotFound) {
 		item, err = scanWeighIn(s.pool.QueryRow(ctx, `SELECT `+weighInColumns+` FROM weigh_ins
 			WHERE user_id = $1 AND source = $2 AND source_event_id = $3
@@ -275,6 +289,14 @@ func (s *Store) CreateWeighIn(ctx context.Context, userID string, input health.W
 		return item, false, err
 	}
 	return item, err == nil, err
+}
+
+func (s *Store) SaveWeighInComment(ctx context.Context, userID, id, comment string) (health.WeighIn, error) {
+	if err := health.ValidateWeighInComment(comment); err != nil {
+		return health.WeighIn{}, err
+	}
+	return scanWeighIn(s.pool.QueryRow(ctx, `UPDATE weigh_ins SET comment = $3
+		WHERE user_id = $1 AND id = $2 RETURNING `+weighInColumns, userID, id, comment))
 }
 
 func (s *Store) DeleteWeighIn(ctx context.Context, userID, id string) error {

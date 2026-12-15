@@ -52,7 +52,7 @@ import { ApiTokensDialog } from '../features/apiTokens/ApiTokensDialog'
 import { ActivityDetailsPage } from '../features/activities/ActivityDetailsPage'
 import { GarminDrawer } from '../features/garmin/GarminDrawer'
 import { FoodPauseDialog, MealDialog } from '../features/nutrition/JournalDialogs'
-import { FoodCatalogPage, FoodPausesPage, MealsPage } from '../features/nutrition/NutritionPages'
+import { FoodCatalogPage, FoodPausesPage, MealsPage, WeighInsPage } from '../features/nutrition/NutritionPages'
 import type { AppDispatch } from '../store'
 import { resetUiState } from '../store'
 import { version } from '../../package.json'
@@ -65,6 +65,7 @@ const sections = [
   { path: '/food-pauses', label: 'Food pauses' },
   { path: '/meals', label: 'Meals' },
   { path: '/food-catalog', label: 'Food catalog' },
+  { path: '/weigh-ins', label: 'Weigh-ins' },
 ] as const
 
 interface AppShellProps {
@@ -184,7 +185,7 @@ export function AppShell({ user, onLoggedOut }: AppShellProps) {
     ? syncRun.finishedAt
     : connection?.lastSuccessfulSyncAt
   const syncedDate = lastSyncedAt ? new Date(lastSyncedAt) : undefined
-  const syncedTime = syncedDate ? `${syncedDate.toLocaleString()} ${new Intl.DateTimeFormat('en-GB', {
+  const syncedTime = syncedDate ? `${syncedDate.toLocaleString(undefined, { hourCycle: 'h23' })} ${new Intl.DateTimeFormat('en-GB', {
     timeZoneName: 'short',
   }).formatToParts(syncedDate).find((part) => part.type === 'timeZoneName')?.value ?? ''}`.trim() : undefined
   const syncLabel = reconnectRequired
@@ -313,6 +314,7 @@ export function AppShell({ user, onLoggedOut }: AppShellProps) {
           <Route element={<FoodPausesPage key={locationKey} />} path="/food-pauses" />
           <Route element={<MealsPage key={locationKey} />} path="/meals" />
           <Route element={<FoodCatalogPage />} path="/food-catalog" />
+          <Route element={<WeighInsPage />} path="/weigh-ins" />
           <Route element={<ActivityDetailsPage />} path="/activities/:activityId" />
           <Route element={<ActivitiesPage />} path="*" />
         </Routes>

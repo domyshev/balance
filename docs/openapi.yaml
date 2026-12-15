@@ -112,6 +112,10 @@ paths:
         - {$ref: "#/components/parameters/JournalSearch"}
         - {$ref: "#/components/parameters/JournalLimit"}
         - {$ref: "#/components/parameters/JournalOffset"}
+        - name: scope
+          in: query
+          schema: {type: string, enum: [all, shared, mine]}
+          description: All visible foods, shared foods, or foods owned by the caller.
       responses:
         "200": {description: Current page, content: {application/json: {schema: {$ref: "#/components/schemas/FoodCatalogList"}}}}
         "400": {$ref: "#/components/responses/InvalidRequest"}
@@ -230,6 +234,156 @@ paths:
         "403": {description: Insufficient API token permission or invalid origin}
         "404": {description: Record not found}
         "503": {$ref: "#/components/responses/ServiceUnavailable"}
+  /v1/food-catalog/{id}/photo:
+    parameters:
+      - {$ref: "#/components/parameters/JournalID"}
+    get:
+      operationId: getCatalogItemPhoto
+      security: [{sessionCookie: []}, {apiToken: []}]
+      x-api-token-scope: "read"
+      responses:
+        "200": {description: JPEG photo, content: {application/json: {schema: {$ref: "#/components/schemas/FoodPhoto"}}}}
+        "400": {$ref: "#/components/responses/InvalidRequest"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {description: Insufficient API token permission}
+        "404": {description: Photo unavailable}
+        "503": {$ref: "#/components/responses/ServiceUnavailable"}
+    put:
+      operationId: setCatalogItemPhoto
+      security: [{sessionCookie: []}, {apiToken: []}]
+      x-api-token-scope: "journal:write"
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/FoodPhoto"}}}}
+      responses:
+        "204": {description: Photo saved}
+        "400": {$ref: "#/components/responses/InvalidRequest"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {description: Insufficient API token permission or invalid origin}
+        "404": {description: Record not found}
+        "503": {$ref: "#/components/responses/ServiceUnavailable"}
+    delete:
+      operationId: deleteCatalogItemPhoto
+      security: [{sessionCookie: []}, {apiToken: []}]
+      x-api-token-scope: "journal:write"
+      responses:
+        "204": {description: Photo removed}
+        "400": {$ref: "#/components/responses/InvalidRequest"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {description: Insufficient API token permission or invalid origin}
+        "404": {description: Record not found}
+        "503": {$ref: "#/components/responses/ServiceUnavailable"}
+  /v1/food-catalog/{id}/ingredients/{position}/photo:
+    parameters:
+      - {$ref: "#/components/parameters/JournalID"}
+      - {$ref: "#/components/parameters/FoodPosition"}
+    get:
+      operationId: getRecipeIngredientPhoto
+      security: [{sessionCookie: []}, {apiToken: []}]
+      x-api-token-scope: "read"
+      responses:
+        "200": {description: JPEG photo, content: {application/json: {schema: {$ref: "#/components/schemas/FoodPhoto"}}}}
+        "400": {$ref: "#/components/responses/InvalidRequest"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {description: Insufficient API token permission}
+        "404": {description: Photo unavailable}
+        "503": {$ref: "#/components/responses/ServiceUnavailable"}
+    put:
+      operationId: setRecipeIngredientPhoto
+      security: [{sessionCookie: []}, {apiToken: []}]
+      x-api-token-scope: "journal:write"
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/FoodPhoto"}}}}
+      responses:
+        "204": {description: Photo saved}
+        "400": {$ref: "#/components/responses/InvalidRequest"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {description: Insufficient API token permission or invalid origin}
+        "404": {description: Record not found}
+        "503": {$ref: "#/components/responses/ServiceUnavailable"}
+    delete:
+      operationId: deleteRecipeIngredientPhoto
+      security: [{sessionCookie: []}, {apiToken: []}]
+      x-api-token-scope: "journal:write"
+      responses:
+        "204": {description: Photo removed}
+        "400": {$ref: "#/components/responses/InvalidRequest"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {description: Insufficient API token permission or invalid origin}
+        "404": {description: Record not found}
+        "503": {$ref: "#/components/responses/ServiceUnavailable"}
+  /v1/meals/{id}/photo:
+    parameters:
+      - {$ref: "#/components/parameters/JournalID"}
+    get:
+      operationId: getMealPhoto
+      security: [{sessionCookie: []}, {apiToken: []}]
+      x-api-token-scope: "read"
+      responses:
+        "200": {description: JPEG photo, content: {application/json: {schema: {$ref: "#/components/schemas/FoodPhoto"}}}}
+        "400": {$ref: "#/components/responses/InvalidRequest"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {description: Insufficient API token permission}
+        "404": {description: Photo unavailable}
+        "503": {$ref: "#/components/responses/ServiceUnavailable"}
+    put:
+      operationId: setMealPhoto
+      security: [{sessionCookie: []}, {apiToken: []}]
+      x-api-token-scope: "journal:write"
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/FoodPhoto"}}}}
+      responses:
+        "204": {description: Photo saved}
+        "400": {$ref: "#/components/responses/InvalidRequest"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {description: Insufficient API token permission or invalid origin}
+        "404": {description: Record not found}
+        "503": {$ref: "#/components/responses/ServiceUnavailable"}
+    delete:
+      operationId: deleteMealPhoto
+      security: [{sessionCookie: []}, {apiToken: []}]
+      x-api-token-scope: "journal:write"
+      responses:
+        "204": {description: Photo removed}
+        "400": {$ref: "#/components/responses/InvalidRequest"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {description: Insufficient API token permission or invalid origin}
+        "404": {description: Record not found}
+        "503": {$ref: "#/components/responses/ServiceUnavailable"}
+  /v1/meals/{id}/items/{position}/photo:
+    parameters:
+      - {$ref: "#/components/parameters/JournalID"}
+      - {$ref: "#/components/parameters/FoodPosition"}
+    get:
+      operationId: getMealItemPhoto
+      security: [{sessionCookie: []}, {apiToken: []}]
+      x-api-token-scope: "read"
+      responses:
+        "200": {description: JPEG photo, content: {application/json: {schema: {$ref: "#/components/schemas/FoodPhoto"}}}}
+        "400": {$ref: "#/components/responses/InvalidRequest"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {description: Insufficient API token permission}
+        "404": {description: Photo unavailable}
+        "503": {$ref: "#/components/responses/ServiceUnavailable"}
+    put:
+      operationId: setMealItemPhoto
+      security: [{sessionCookie: []}, {apiToken: []}]
+      x-api-token-scope: "journal:write"
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/FoodPhoto"}}}}
+      responses:
+        "204": {description: Photo saved}
+        "400": {$ref: "#/components/responses/InvalidRequest"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {description: Insufficient API token permission or invalid origin}
+        "404": {description: Record not found}
+        "503": {$ref: "#/components/responses/ServiceUnavailable"}
+    delete:
+      operationId: deleteMealItemPhoto
+      security: [{sessionCookie: []}, {apiToken: []}]
+      x-api-token-scope: "journal:write"
+      responses:
+        "204": {description: Photo removed}
+        "400": {$ref: "#/components/responses/InvalidRequest"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {description: Insufficient API token permission or invalid origin}
+        "404": {description: Record not found}
+        "503": {$ref: "#/components/responses/ServiceUnavailable"}
   /v1/food-pauses:
     get:
       description: Lists the authenticated user’s pauses, newest start first. The from and before filters apply to startedAt.
@@ -343,6 +497,22 @@ paths:
       x-api-token-scope: "journal:write"
       responses:
         "204": {description: Deleted}
+        "400": {$ref: "#/components/responses/InvalidRequest"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {description: Insufficient API token permission or invalid origin}
+        "404": {description: Record not found}
+        "503": {$ref: "#/components/responses/ServiceUnavailable"}
+  /v1/weigh-ins/{id}/comment:
+    parameters:
+      - {$ref: "#/components/parameters/JournalID"}
+    put:
+      operationId: saveWeighInComment
+      description: Sets the comment on a personal weigh-in. Send an empty string to clear it.
+      security: [{sessionCookie: []}, {apiToken: []}]
+      x-api-token-scope: "journal:write"
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/WeighInCommentInput"}}}}
+      responses:
+        "200": {description: Updated weigh-in, content: {application/json: {schema: {$ref: "#/components/schemas/WeighIn"}}}}
         "400": {$ref: "#/components/responses/InvalidRequest"}
         "401": {$ref: "#/components/responses/Unauthenticated"}
         "403": {description: Insufficient API token permission or invalid origin}
@@ -546,6 +716,12 @@ components:
       in: cookie
       name: __Host-health_hub_session
   parameters:
+    FoodPosition:
+      name: position
+      in: path
+      required: true
+      schema: {type: integer, minimum: 0, maximum: 49}
+      description: Zero-based position in the saved meal or recipe.
     JournalID: {name: id, in: path, required: true, schema: {type: string, format: uuid}}
     JournalSearch: {name: q, in: query, schema: {type: string, maxLength: 200}}
     JournalLimit: {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 50}}
@@ -689,6 +865,7 @@ components:
         quantity: {$ref: "#/components/schemas/Quantity"}
         calories: {$ref: "#/components/schemas/FoodCalories"}
         catalogItemId: {type: string, format: uuid, description: Historical reference that can outlive the catalog item.}
+        hasPhoto: {type: boolean, description: True when a photo is attached.}
     RecipeSnapshot:
       type: object
       additionalProperties: false
@@ -715,6 +892,7 @@ components:
         shared: {type: boolean}
         energy: {$ref: "#/components/schemas/FoodEnergy"}
         recipe: {$ref: "#/components/schemas/RecipeSnapshot"}
+        hasPhoto: {type: boolean, description: True when a photo is attached.}
     FoodCatalogList:
       type: object
       required: [items]
@@ -730,11 +908,18 @@ components:
         eatenAt: {type: string, format: date-time}
         items: {type: array, items: {$ref: "#/components/schemas/FoodPortion"}}
         calories: {$ref: "#/components/schemas/FoodCalories"}
+        hasPhoto: {type: boolean, description: True when a photo is attached.}
     MealList:
       type: object
       required: [items]
       properties:
         items: {type: array, items: {$ref: "#/components/schemas/Meal"}}
+    FoodPhoto:
+      type: object
+      additionalProperties: false
+      required: [data]
+      properties:
+        data: {type: string, format: byte, description: Base64 image bytes. Upload a JPEG or PNG of at most 600000 bytes. Reads return a JPEG.}
     FoodPauseInput:
       type: object
       additionalProperties: false
@@ -780,6 +965,7 @@ components:
         composition: {$ref: "#/components/schemas/BodyComposition"}
         source: {type: string, enum: [manual, home_assistant], default: manual}
         sourceEventId: {type: string, minLength: 1, maxLength: 200, description: Required for Home Assistant events only.}
+        comment: {type: string, maxLength: 4000, description: Optional plain text including line breaks.}
     WeighInIngestInput:
       type: object
       additionalProperties: false
@@ -789,6 +975,7 @@ components:
         weightKg: {type: number, exclusiveMinimum: 0, maximum: 1000}
         composition: {$ref: "#/components/schemas/BodyComposition"}
         sourceEventId: {type: string, minLength: 1, maxLength: 200}
+        comment: {type: string, maxLength: 4000, description: Optional plain text including line breaks.}
     WeighIn:
       type: object
       additionalProperties: false
@@ -800,6 +987,13 @@ components:
         composition: {$ref: "#/components/schemas/BodyComposition"}
         source: {type: string, enum: [manual, home_assistant]}
         sourceEventId: {type: string}
+        comment: {type: string, maxLength: 4000, description: Optional plain text including line breaks.}
+    WeighInCommentInput:
+      type: object
+      additionalProperties: false
+      required: [comment]
+      properties:
+        comment: {type: string, maxLength: 4000, description: Plain text. An empty string clears the existing comment.}
     WeighInList:
       type: object
       required: [items]

@@ -157,6 +157,52 @@ func TestJournalWithPostgreSQL(t *testing.T) {
 	request("POST", "/v1/meals", mealBody, otherCookie, "invalid", 401, nil)
 	request("GET", "/v1/meals/"+meal.ID, "", nil, mealWriter.Token, 403, nil)
 	request("GET", "/v1/meals/"+meal.ID, "", nil, reader.Token, 200, nil)
+	photoInput := `{"data":"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP438AAAAQBAYDFKhhdAAAAAElFTkSuQmCC"}`
+	carrotPhoto := "/v1/food-catalog/" + carrot.ID + "/photo"
+	saltPhoto := "/v1/food-catalog/" + salt.ID + "/photo"
+	ingredientPhoto := "/v1/food-catalog/" + soup.ID + "/ingredients/0/photo"
+	mealPath := "/v1/meals/" + meal.ID
+	dishPhoto, portionPhoto := mealPath+"/photo", mealPath+"/items/0/photo"
+	request("PUT", carrotPhoto, `{"data":"eA=="}`, ownerCookie, "", 400, nil)
+	request("PUT", carrotPhoto, photoInput, ownerCookie, "", 204, nil)
+	request("PUT", carrotPhoto, photoInput, otherCookie, "", 404, nil)
+	request("PUT", saltPhoto, photoInput, ownerCookie, "", 204, nil)
+	request("PUT", ingredientPhoto, photoInput, ownerCookie, "", 204, nil)
+	request("PUT", dishPhoto, photoInput, nil, mealWriter.Token, 204, nil)
+	request("PUT", portionPhoto, photoInput, otherCookie, "", 204, nil)
+	request("GET", saltPhoto, "", otherCookie, "", 404, nil)
+	request("GET", dishPhoto, "", ownerCookie, "", 404, nil)
+	request("GET", carrotPhoto, "", nil, "", 401, nil)
+	request("DELETE", ingredientPhoto, "", otherCookie, "", 404, nil)
+	request("GET", ingredientPhoto, "", nil, reader.Token, 200, nil)
+	var sharedPhoto health.FoodPhoto
+	request("GET", carrotPhoto, "", nil, reader.Token, 200, &sharedPhoto)
+	if len(sharedPhoto.Data) < 3 || sharedPhoto.Data[0] != 0xff || sharedPhoto.Data[1] != 0xd8 {
+		t.Fatal("shared photo was not returned as a JPEG")
+	}
+	var filtered struct{ Items []health.CatalogItem }
+	request("GET", "/v1/food-catalog?scope=shared&q=Carrot", "", otherCookie, "", 200, &filtered)
+	if len(filtered.Items) != 1 || filtered.Items[0].ID != carrot.ID || !filtered.Items[0].HasPhoto {
+		t.Fatalf("shared catalogue filter or photo indicator incorrect: %+v", filtered.Items)
+	}
+	request("GET", "/v1/food-catalog?scope=mine&q=Carrot", "", otherCookie, "", 200, &filtered)
+	if len(filtered.Items) != 0 {
+		t.Fatalf("owner-only catalogue exposed another user's food: %+v", filtered.Items)
+	}
+	request("GET", "/v1/food-catalog?scope=shared&q=Salt", "", ownerCookie, "", 200, &filtered)
+	if len(filtered.Items) != 0 {
+		t.Fatalf("shared catalogue included a private food: %+v", filtered.Items)
+	}
+	request("GET", "/v1/food-catalog?scope=invalid", "", ownerCookie, "", 400, nil)
+	var mealWithPhotos health.Meal
+	request("PUT", mealPath, mealBody, otherCookie, "", 200, &mealWithPhotos)
+	if !mealWithPhotos.HasPhoto || !mealWithPhotos.Items[0].HasPhoto {
+		t.Fatalf("meal replacement lost its photos: %+v", mealWithPhotos)
+	}
+	request("GET", portionPhoto, "", otherCookie, "", 200, nil)
+	request("DELETE", portionPhoto, "", otherCookie, "", 204, nil)
+	request("GET", portionPhoto, "", otherCookie, "", 404, nil)
+
 	pauseBody := `{"startedAt":"2026-10-25T02:30:00+02:00","endedAt":"2026-10-25T02:30:00+01:00","timeZone":"Europe/Madrid"}`
 	var pause health.FoodPause
 	request("POST", "/v1/food-pauses", pauseBody, nil, "", 401, nil)
@@ -220,12 +266,43 @@ func TestJournalWithPostgreSQL(t *testing.T) {
 	request("POST", ingest, measurement, nil, scale.Token, 201, &first)
 	request("POST", ingest, strings.Replace(measurement, "71.2", "71.3", 1), nil, scale.Token, 200, &duplicate)
 	if first.ID == "" || duplicate.ID != first.ID || duplicate.WeightKg != first.WeightKg ||
-		first.Source != "home_assistant" || first.Composition.ImpedanceOhm == nil || *first.Composition.ImpedanceOhm != 540 {
+		first.Source != "home_assistant" || first.Composition.ImpedanceOhm == nil || *first.Composition.ImpedanceOhm != 540 || first.Comment != "" {
 		t.Fatalf("incorrect weigh-in deduplication: first=%+v repeated=%+v", first, duplicate)
 	}
-	request("GET", "/v1/weigh-ins/"+first.ID, "", otherCookie, "", 404, nil)
-	request("GET", "/v1/weigh-ins/"+first.ID, "", ownerCookie, "", 200, nil)
-	request("POST", "/v1/weigh-ins", `{"measuredAt":"2026-12-14T06:00:00Z","weightKg":72}`, ownerCookie, "", 201, nil)
+	firstPath := "/v1/weigh-ins/" + first.ID
+	commentPath := firstPath + "/comment"
+	request("GET", firstPath, "", otherCookie, "", 404, nil)
+	request("PUT", commentPath, `{"comment":"Other account"}`, otherCookie, "", 404, nil)
+	request("PUT", commentPath, `{"comment":"Ingest token"}`, nil, scale.Token, 403, nil)
+	request("PUT", commentPath, `{}`, ownerCookie, "", 400, nil)
+	request("PUT", commentPath, `{"comment":"before\u0000after"}`, ownerCookie, "", 400, nil)
+	request("PUT", commentPath, `{"comment":"`+strings.Repeat("a", 4001)+`"}`, ownerCookie, "", 400, nil)
+
+	var weighInAgent issuedToken
+	request("POST", "/v1/api-tokens", `{"name":"Weigh-in agent","scopes":["read","journal:write"],"expiresInDays":30}`, ownerCookie, "", 201, &weighInAgent)
+	var updated, manual health.WeighIn
+	request("PUT", commentPath, `{"comment":"After breakfast 🥣\nWith shoes"}`, nil, weighInAgent.Token, 200, &updated)
+	if updated.Comment != "After breakfast 🥣\nWith shoes" || updated.WeightKg != first.WeightKg ||
+		!updated.MeasuredAt.Equal(first.MeasuredAt) || updated.SourceEventID != first.SourceEventID ||
+		updated.Composition.ImpedanceOhm == nil || *updated.Composition.ImpedanceOhm != 540 {
+		t.Fatalf("comment update changed measurement or lost text: %+v", updated)
+	}
+	request("POST", ingest, strings.TrimSuffix(measurement, "}")+`,"comment":"Scale retry"}`, nil, scale.Token, 200, &duplicate)
+	if duplicate.Comment != updated.Comment {
+		t.Fatalf("ingest retry overwrote the edited comment: %+v", duplicate)
+	}
+	request("POST", "/v1/weigh-ins", `{"measuredAt":"2026-12-14T06:05:00Z","weightKg":72,"comment":"Manual note"}`, nil, weighInAgent.Token, 201, &manual)
+	var weighIns struct{ Items []health.WeighIn }
+	request("GET", "/v1/weigh-ins", "", nil, weighInAgent.Token, 200, &weighIns)
+	if len(weighIns.Items) != 2 || weighIns.Items[0].Comment != "Manual note" || weighIns.Items[1].Comment != updated.Comment {
+		t.Fatalf("weigh-in history is missing comments: %+v", weighIns.Items)
+	}
+	request("PUT", commentPath, `{"comment":""}`, ownerCookie, "", 200, nil)
+	var cleared health.WeighIn
+	request("GET", firstPath, "", ownerCookie, "", 200, &cleared)
+	if cleared.ID != first.ID || cleared.Comment != "" {
+		t.Fatalf("weigh-in comment was not cleared: %+v", cleared)
+	}
 	request("GET", "/v1/weigh-ins", "", nil, scale.Token, 403, nil)
 	if _, err := admin.Exec(ctx, "UPDATE users SET status = 'disabled' WHERE id = $1", ownerID); err != nil {
 		t.Fatal(err)

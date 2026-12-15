@@ -47,7 +47,7 @@ function ActivityCard({ activity }: { activity: Activity }) {
             <Stack direction="row" spacing={2} sx={{ alignItems: 'flex-start', justifyContent: 'space-between', pr: 5 }}>
               <ActivityIcon activity={activity} />
               <Typography color="text.secondary" sx={{ textAlign: 'right' }} variant="caption">
-                {activity.startedAt ? new Date(activity.startedAt).toLocaleString() : 'Date unavailable'}
+                {activity.startedAt ? new Date(activity.startedAt).toLocaleString(undefined, { hourCycle: 'h23' }) : 'Date unavailable'}
               </Typography>
             </Stack>
             <Stack direction="row" sx={{ flexWrap: 'wrap', gap: 2.5 }}>

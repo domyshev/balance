@@ -1,7 +1,9 @@
 import { useState, type ReactNode } from 'react'
-import { Alert, Box, Button, Card, CardContent, CircularProgress, Stack, TextField, Typography } from '@mui/material'
+import { Alert, Box, Button, Card, CardContent, CircularProgress, Stack, TextField, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material'
 
-import { useGetFoodCatalogQuery, useGetFoodPausesQuery, useGetMealsQuery, type FoodPortion } from '../../api/healthApi'
+import { useGetFoodCatalogQuery, useGetFoodPausesQuery, useGetMealsQuery, useGetWeighInsQuery, type CatalogScope, type FoodPortion, type WeighIn } from '../../api/healthApi'
+import { FoodPhoto } from './FoodPhoto'
+import { WeighInDialog } from './JournalDialogs'
 import { displayDateTime } from './time'
 
 const pageSize = 20
@@ -40,11 +42,14 @@ function calorieLabel(calories: FoodPortion['calories']) {
   return calories.knownKcal > 0 ? `${numbers.format(calories.knownKcal)} kcal known` : 'Calories unknown'
 }
 
-function Portions({ portions }: { portions: FoodPortion[] }) {
+function Portions({ portions, photoPath, editable }: { portions: FoodPortion[]; photoPath: string; editable: boolean }) {
   return <Stack component="ul" spacing={0.75} sx={{ pl: 2.5, my: 1 }}>
-    {portions.map((portion, index) => <Typography component="li" key={index} variant="body2" sx={{ overflowWrap: 'anywhere' }}>
-      {portion.food.name} · {numbers.format(portion.quantity.amount)} {portion.quantity.unit} · {calorieLabel(portion.calories)}
-    </Typography>)}
+    {portions.map((portion, index) => <Box component="li" key={index}>
+      <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>
+        {portion.food.name} · {numbers.format(portion.quantity.amount)} {portion.quantity.unit} · {calorieLabel(portion.calories)}
+      </Typography>
+      <FoodPhoto path={`${photoPath}/${index}/photo`} name={portion.food.name} hasPhoto={portion.hasPhoto} editable={editable} />
+    </Box>)}
   </Stack>
 }
 
@@ -56,7 +61,8 @@ export function MealsPage() {
       <Typography component="h2" variant="h6" sx={{ overflowWrap: 'anywhere' }}>{meal.name || meal.items.map((item) => item.food.name).join(', ') || 'Meal'}</Typography>
       <Typography variant="body2" color="text.secondary"><time dateTime={meal.eatenAt}>{displayDateTime(meal.eatenAt)}</time></Typography>
       <Typography sx={{ mt: 1, fontWeight: 700 }}>{calorieLabel(meal.calories)}</Typography>
-      <Portions portions={meal.items} />
+      <FoodPhoto path={`/v1/meals/${meal.id}/photo`} name={meal.name || 'Meal'} hasPhoto={meal.hasPhoto} editable />
+      <Portions portions={meal.items} photoPath={`/v1/meals/${meal.id}/items`} editable />
     </>}
   />
 }
@@ -89,30 +95,71 @@ export function FoodCatalogPage() {
   const [page, setPage] = useState(0)
   const [search, setSearch] = useState('')
   const [query, setQuery] = useState('')
-  const { currentData, isFetching, isError, refetch } = useGetFoodCatalogQuery({ limit: pageSize + 1, offset: page * pageSize, query }, { refetchOnMountOrArgChange: true })
+  const [scope, setScope] = useState<CatalogScope>('all')
+  const { currentData, isFetching, isError, refetch } = useGetFoodCatalogQuery({ limit: pageSize + 1, offset: page * pageSize, query, scope }, { refetchOnMountOrArgChange: true })
   return <>
-    <Stack component="form" direction="row" spacing={1} onSubmit={(event) => {
-      event.preventDefault()
-      setPage(0)
-      setQuery(search.trim())
-    }} sx={{ maxWidth: 760, mx: 'auto', mb: 2 }}>
-      <TextField fullWidth size="small" type="search" label="Find dishes or ingredients" value={search} onChange={(event) => setSearch(event.target.value)} slotProps={{ htmlInput: { maxLength: 200 } }} />
-      <Button type="submit" variant="outlined">Search</Button>
+    <Stack spacing={1.5} sx={{ maxWidth: 760, mx: 'auto', mb: 2 }}>
+      <Stack component="form" direction="row" spacing={1} onSubmit={(event) => {
+        event.preventDefault()
+        setPage(0)
+        setQuery(search.trim())
+      }}>
+        <TextField fullWidth size="small" type="search" label="Find dishes or ingredients" value={search} onChange={(event) => setSearch(event.target.value)} slotProps={{ htmlInput: { maxLength: 200 } }} />
+        <Button type="submit" variant="outlined">Search</Button>
+      </Stack>
+      <ToggleButtonGroup exclusive size="small" value={scope} aria-label="Catalog scope"
+        onChange={(_event, value: CatalogScope | null) => { if (value) { setScope(value); setPage(0) } }}>
+        <ToggleButton value="all">All products</ToggleButton>
+        <ToggleButton value="shared">Shared</ToggleButton>
+        <ToggleButton value="mine">My products</ToggleButton>
+      </ToggleButtonGroup>
     </Stack>
     <JournalList items={currentData?.items} emptyMessage={query ? 'No matching dishes or ingredients.' : 'The food catalog is empty.'}
       loading={isFetching} failed={isError} retry={() => void refetch()} page={page} setPage={setPage} renderItem={(food) => <>
         <Typography component="h2" variant="h6" sx={{ overflowWrap: 'anywhere' }}>{food.name}</Typography>
         <Typography color="text.secondary" variant="body2">{food.recipe ? 'Dish' : 'Ingredient'}{food.shared ? ' · Shared' : ''}</Typography>
+        <FoodPhoto path={`/v1/food-catalog/${food.id}/photo`} name={food.name} hasPhoto={food.hasPhoto} editable={food.owned} />
         {food.recipe ? <>
           <Typography variant="body2" sx={{ mt: 1 }}>Yield {numbers.format(food.recipe.yield.amount)} {food.recipe.yield.unit} · {calorieLabel({
             knownKcal: food.recipe.ingredients.reduce((total, item) => total + item.calories.knownKcal, 0),
             complete: food.recipe.ingredients.every((item) => item.calories.complete),
           })}</Typography>
-          <Portions portions={food.recipe.ingredients} />
+          <Portions portions={food.recipe.ingredients} photoPath={`/v1/food-catalog/${food.id}/ingredients`} editable={food.owned} />
         </> : <Typography variant="body2" sx={{ mt: 1 }}>
           {food.energy ? `${numbers.format(food.energy.kcal)} kcal per ${numbers.format(food.energy.amount)} ${food.energy.unit}` : 'Calories unknown'}
         </Typography>}
       </>}
     />
+  </>
+}
+
+export function WeighInsPage() {
+  const [page, setPage] = useState(0)
+  const [dialog, setDialog] = useState<'new' | WeighIn | null>(null)
+  const { currentData, isFetching, isError, refetch } = useGetWeighInsQuery({ limit: pageSize + 1, offset: page * pageSize }, { refetchOnMountOrArgChange: true })
+
+  return <>
+    <Box sx={{ maxWidth: 760, mx: 'auto', mb: 2 }}>
+      <Button variant="contained" onClick={() => setDialog('new')}>Add weigh-in</Button>
+    </Box>
+    <JournalList items={currentData?.items} emptyMessage="No weigh-ins recorded yet." loading={isFetching} failed={isError}
+      retry={() => void refetch()} page={page} setPage={setPage} renderItem={(record) => <>
+        <Stack direction="row" spacing={1} sx={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
+          <Box>
+            <Typography component="h2" variant="h6">{numbers.format(record.weightKg)} kg</Typography>
+            <Typography variant="body2" color="text.secondary">
+              <time dateTime={record.measuredAt}>{displayDateTime(record.measuredAt)}</time>
+              {record.source === 'home_assistant' && ' · Home Assistant'}
+            </Typography>
+          </Box>
+          <Button size="small" onClick={() => setDialog(record)}>{record.comment ? 'Edit comment' : 'Add comment'}</Button>
+        </Stack>
+        {record.comment && <Typography sx={{ mt: 1.5, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{record.comment}</Typography>}
+      </>}
+    />
+    {dialog && <WeighInDialog record={dialog === 'new' ? undefined : dialog} onClose={() => setDialog(null)} onSaved={() => {
+      if (dialog === 'new') setPage(0)
+      setDialog(null)
+    }} />}
   </>
 }

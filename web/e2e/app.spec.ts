@@ -438,7 +438,10 @@ test('records a meal and a food pause, then opens the food catalog', async ({ pa
       })
       pause = { id: 'pause', ...input }
       await fulfill(route, pause, 201)
-    } else await fulfill(route, { items: pause ? [pause] : [] })
+    } else await fulfill(route, { items: [
+      ...(pause ? [pause] : []),
+      { id: 'evening', startedAt: '2026-12-14T18:35:00Z', endedAt: '2026-12-15T09:25:00Z', timeZone: 'Europe/Madrid' },
+    ] })
   })
 
   await page.goto('/')
@@ -465,10 +468,12 @@ test('records a meal and a food pause, then opens the food catalog', async ({ pa
   const pauseDialog = page.getByRole('dialog', { name: 'Add food pause' })
   await pauseDialog.getByRole('combobox', { name: 'Time zone' }).fill('Madrid')
   await page.getByRole('option', { name: 'Europe/Madrid' }).click()
-  await pauseDialog.getByLabel(/^Started at(?! offset)/).fill('2026-03-29T02:30')
+  await pauseDialog.getByLabel('Started at date').fill('2026-03-29')
+  await pauseDialog.getByLabel('Started at time').fill('02:30')
   await expect(pauseDialog.getByText('This time does not exist in the selected time zone.')).toBeVisible()
-  await pauseDialog.getByLabel(/^Started at(?! offset)/).fill('2026-10-25T02:30')
-  await pauseDialog.getByLabel(/^Ended at(?! offset)/).fill('2026-10-25T02:30')
+  await pauseDialog.getByLabel('Started at date').fill('2026-10-25')
+  await pauseDialog.getByLabel('Ended at date').fill('2026-10-25')
+  await pauseDialog.getByLabel('Ended at time').fill('02:30')
   await expect(pauseDialog.getByRole('button', { name: 'Save' })).toBeDisabled()
   await pauseDialog.getByRole('combobox', { name: 'Started at offset' }).click()
   await page.getByRole('option', { name: /GMT\+2/ }).click()
@@ -476,10 +481,98 @@ test('records a meal and a food pause, then opens the food catalog', async ({ pa
   await page.getByRole('option', { name: /GMT\+1/ }).click()
   await pauseDialog.getByRole('button', { name: 'Save' }).click()
   await expect(page.getByRole('heading', { name: '1 h', exact: true })).toBeVisible()
-  await expect(page.getByText('Europe/Madrid')).toBeVisible()
+  await expect(page.getByText('Europe/Madrid')).toHaveCount(2)
+  await expect(page.getByText(/19:35 GMT\+1/)).toBeVisible()
 
   await page.getByRole('button', { name: 'Food pauses' }).click()
   await page.getByRole('menuitem', { name: 'Food catalog' }).click()
   await expect(page.getByRole('heading', { name: 'Tomato' })).toBeVisible()
   await expect(page.getByText('18 kcal per 100 g')).toBeVisible()
+})
+
+test('adds a weigh-in and edits a comment on an existing measurement', async ({ page }) => {
+  await mockBaseApi(page)
+  const imported: components['schemas']['WeighIn'] = {
+    id: 'scale-record', measuredAt: '2026-12-14T06:00:00Z', weightKg: 71.2,
+    composition: {}, source: 'home_assistant',
+  }
+  const items = [imported]
+  await page.route(/\/v1\/weigh-ins(?:\?|$)/, async (route) => {
+    if (route.request().method() === 'POST') {
+      const input = route.request().postDataJSON() as components['schemas']['WeighInInput']
+      expect(input.weightKg).toBe(72.5)
+      expect(input.comment).toBe('Before breakfast\nAt home')
+      const created = { ...input, id: 'manual-record', source: 'manual' as const, composition: {} }
+      items.unshift(created)
+      await fulfill(route, created, 201)
+    } else await fulfill(route, { items })
+  })
+  await page.route('**/v1/weigh-ins/scale-record/comment', async (route) => {
+    expect(route.request().method()).toBe('PUT')
+    const input = route.request().postDataJSON() as components['schemas']['WeighInCommentInput']
+    imported.comment = input.comment
+    await fulfill(route, imported)
+  })
+
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Activities', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'Weigh-ins' }).click()
+  await expect(page.getByRole('heading', { name: 'Weigh-ins' })).toBeVisible()
+
+  await page.getByRole('button', { name: 'Add weigh-in' }).click()
+  const add = page.getByRole('dialog', { name: 'Add weigh-in' })
+  await add.getByLabel('Weight (kg)').fill('72.5')
+  await add.getByLabel('Comment (optional)').fill('Before breakfast\nAt home')
+  await add.getByRole('button', { name: 'Save' }).click()
+  await expect(page.getByText('Before breakfast At home')).toBeVisible()
+
+  const scaleCard = page.getByRole('listitem').filter({ hasText: 'Home Assistant' })
+  await scaleCard.getByRole('button', { name: 'Add comment' }).click()
+  const edit = page.getByRole('dialog', { name: 'Edit weigh-in comment' })
+  await edit.getByLabel('Comment (optional)').fill('After a walk')
+  await edit.getByRole('button', { name: 'Save' }).click()
+  await expect(scaleCard.getByText('After a walk')).toBeVisible()
+
+  await scaleCard.getByRole('button', { name: 'Edit comment' }).click()
+  await expect(edit.getByLabel('Comment (optional)')).toHaveValue('After a walk')
+  await edit.getByLabel('Comment (optional)').clear()
+  await edit.getByRole('button', { name: 'Save' }).click()
+  await expect(scaleCard.getByRole('button', { name: 'Add comment' })).toBeVisible()
+  await expect(scaleCard.getByText('After a walk')).toHaveCount(0)
+})
+
+test('filters the food catalog and attaches a photo to a product', async ({ page }) => {
+  await mockBaseApi(page)
+  const shared = { id: 'shared-food', name: 'Shared cheese', owned: false, shared: true }
+  const own = { id: 'own-food', name: 'My apple', owned: true, shared: false, hasPhoto: false }
+  let uploaded: components['schemas']['FoodPhoto'] | undefined
+  await page.route('**/v1/food-catalog?**', (route) => {
+    const scope = new URL(route.request().url()).searchParams.get('scope')
+    return fulfill(route, { items: scope === 'shared' ? [shared] : scope === 'mine' ? [own] : [shared, own] })
+  })
+  await page.route('**/v1/food-catalog/own-food/photo', async (route) => {
+    if (route.request().method() === 'PUT') {
+      uploaded = route.request().postDataJSON() as components['schemas']['FoodPhoto']
+      expect(uploaded.data).toMatch(/^\/9j\//)
+      own.hasPhoto = true
+      await fulfill(route, undefined, 204)
+    } else await fulfill(route, uploaded)
+  })
+
+  await page.goto('/food-catalog')
+  await expect(page.getByRole('heading', { name: 'Shared cheese' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'My apple' })).toBeVisible()
+  await page.getByRole('button', { name: 'Shared', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Shared cheese' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'My apple' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'My products' }).click()
+  await expect(page.getByRole('heading', { name: 'My apple' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Shared cheese' })).toHaveCount(0)
+  await page.getByLabel('Add photo to My apple').setInputFiles({
+    name: 'apple.png', mimeType: 'image/png',
+    buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP438AAAAQBAYDFKhhdAAAAAElFTkSuQmCC', 'base64'),
+  })
+  await page.getByRole('button', { name: 'View photo of My apple' }).click()
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await expect(page.getByRole('dialog').getByRole('img', { name: 'My apple' })).toBeVisible()
 })

@@ -69,9 +69,10 @@ type FoodSnapshot struct {
 }
 
 type CatalogItem struct {
-	ID     string `json:"id"`
-	Owned  bool   `json:"owned"`
-	Shared bool   `json:"shared"`
+	ID       string `json:"id"`
+	Owned    bool   `json:"owned"`
+	Shared   bool   `json:"shared"`
+	HasPhoto bool   `json:"hasPhoto,omitempty"`
 	FoodSnapshot
 }
 
@@ -86,6 +87,7 @@ type Portion struct {
 	Food          FoodSnapshot `json:"food"`
 	Quantity      Quantity     `json:"quantity"`
 	Calories      Calories     `json:"calories"`
+	HasPhoto      bool         `json:"hasPhoto,omitempty"`
 }
 
 type MealInput struct {
@@ -100,6 +102,7 @@ type Meal struct {
 	Name     string    `json:"name"`
 	Items    []Portion `json:"items"`
 	Calories Calories  `json:"calories"`
+	HasPhoto bool      `json:"hasPhoto,omitempty"`
 }
 
 type BodyComposition struct {
@@ -119,6 +122,7 @@ type WeighInMeasurement struct {
 	WeightKg      float64         `json:"weightKg"`
 	Composition   BodyComposition `json:"composition"`
 	SourceEventID string          `json:"sourceEventId,omitempty"`
+	Comment       string          `json:"comment,omitempty"`
 }
 
 type WeighInInput struct {
@@ -142,7 +146,7 @@ type JournalRange struct {
 }
 
 type JournalRepository interface {
-	ListCatalog(context.Context, string, string, JournalPage) ([]CatalogItem, error)
+	ListCatalog(context.Context, string, string, string, JournalPage) ([]CatalogItem, error)
 	GetCatalogItem(context.Context, string, string) (CatalogItem, error)
 	SaveCatalogItem(context.Context, string, string, CatalogInput) (CatalogItem, error)
 	DeleteCatalogItem(context.Context, string, string) error
@@ -150,6 +154,8 @@ type JournalRepository interface {
 	GetMeal(context.Context, string, string) (Meal, error)
 	SaveMeal(context.Context, string, string, MealInput) (Meal, error)
 	DeleteMeal(context.Context, string, string) error
+	GetFoodPhoto(context.Context, string, FoodPhotoTarget) (FoodPhoto, error)
+	SaveFoodPhoto(context.Context, string, FoodPhotoTarget, []byte) error
 	ListFoodPauses(context.Context, string, JournalRange) ([]FoodPause, error)
 	GetFoodPause(context.Context, string, string) (FoodPause, error)
 	SaveFoodPause(context.Context, string, string, FoodPauseInput) (FoodPause, error)
@@ -157,6 +163,7 @@ type JournalRepository interface {
 	ListWeighIns(context.Context, string, JournalRange) ([]WeighIn, error)
 	GetWeighIn(context.Context, string, string) (WeighIn, error)
 	CreateWeighIn(context.Context, string, WeighInInput) (WeighIn, bool, error)
+	SaveWeighInComment(context.Context, string, string, string) (WeighIn, error)
 	DeleteWeighIn(context.Context, string, string) error
 }
 
@@ -254,12 +261,22 @@ func validateJournalTime(value time.Time) error {
 	return nil
 }
 
+func ValidateWeighInComment(comment string) error {
+	if utf8.RuneCountInString(comment) > 4000 || strings.ContainsRune(comment, 0) {
+		return fmt.Errorf("%w: comment must be at most 4000 characters and cannot contain null characters", ErrInvalidJournal)
+	}
+	return nil
+}
+
 func (input *WeighInInput) Validate() error {
 	if err := validateJournalTime(input.MeasuredAt); err != nil {
 		return err
 	}
 	if !(input.WeightKg > 0 && input.WeightKg <= 1000) {
 		return fmt.Errorf("%w: weightKg must be greater than zero and at most 1000", ErrInvalidJournal)
+	}
+	if err := ValidateWeighInComment(input.Comment); err != nil {
+		return err
 	}
 	if input.Source == "" {
 		input.Source = "manual"

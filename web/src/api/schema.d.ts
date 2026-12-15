@@ -205,6 +205,82 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/food-catalog/{id}/photo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["JournalID"];
+            };
+            cookie?: never;
+        };
+        get: operations["getCatalogItemPhoto"];
+        put: operations["setCatalogItemPhoto"];
+        post?: never;
+        delete: operations["deleteCatalogItemPhoto"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/food-catalog/{id}/ingredients/{position}/photo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["JournalID"];
+                /** @description Zero-based position in the saved meal or recipe. */
+                position: components["parameters"]["FoodPosition"];
+            };
+            cookie?: never;
+        };
+        get: operations["getRecipeIngredientPhoto"];
+        put: operations["setRecipeIngredientPhoto"];
+        post?: never;
+        delete: operations["deleteRecipeIngredientPhoto"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/meals/{id}/photo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["JournalID"];
+            };
+            cookie?: never;
+        };
+        get: operations["getMealPhoto"];
+        put: operations["setMealPhoto"];
+        post?: never;
+        delete: operations["deleteMealPhoto"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/meals/{id}/items/{position}/photo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["JournalID"];
+                /** @description Zero-based position in the saved meal or recipe. */
+                position: components["parameters"]["FoodPosition"];
+            };
+            cookie?: never;
+        };
+        get: operations["getMealItemPhoto"];
+        put: operations["setMealItemPhoto"];
+        post?: never;
+        delete: operations["deleteMealItemPhoto"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/food-pauses": {
         parameters: {
             query?: never;
@@ -269,6 +345,25 @@ export interface paths {
         put?: never;
         post?: never;
         delete: operations["deleteWeighIn"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/weigh-ins/{id}/comment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["JournalID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** @description Sets the comment on a personal weigh-in. Send an empty string to clear it. */
+        put: operations["saveWeighInComment"];
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -592,6 +687,8 @@ export interface components {
              * @description Historical reference that can outlive the catalog item.
              */
             catalogItemId?: string;
+            /** @description True when a photo is attached. */
+            hasPhoto?: boolean;
         };
         RecipeSnapshot: {
             yield: components["schemas"]["Quantity"];
@@ -610,6 +707,8 @@ export interface components {
             shared: boolean;
             energy?: components["schemas"]["FoodEnergy"];
             recipe?: components["schemas"]["RecipeSnapshot"];
+            /** @description True when a photo is attached. */
+            hasPhoto?: boolean;
         };
         FoodCatalogList: {
             items: components["schemas"]["FoodCatalogItem"][];
@@ -622,9 +721,18 @@ export interface components {
             eatenAt: string;
             items: components["schemas"]["FoodPortion"][];
             calories: components["schemas"]["FoodCalories"];
+            /** @description True when a photo is attached. */
+            hasPhoto?: boolean;
         };
         MealList: {
             items: components["schemas"]["Meal"][];
+        };
+        FoodPhoto: {
+            /**
+             * Format: byte
+             * @description Base64 image bytes. Upload a JPEG or PNG of at most 600000 bytes. Reads return a JPEG.
+             */
+            data: string;
         };
         FoodPauseInput: {
             /**
@@ -685,6 +793,8 @@ export interface components {
             source: "manual" | "home_assistant";
             /** @description Required for Home Assistant events only. */
             sourceEventId?: string;
+            /** @description Optional plain text including line breaks. */
+            comment?: string;
         };
         WeighInIngestInput: {
             /** Format: date-time */
@@ -692,6 +802,8 @@ export interface components {
             weightKg: number;
             composition?: components["schemas"]["BodyComposition"];
             sourceEventId: string;
+            /** @description Optional plain text including line breaks. */
+            comment?: string;
         };
         WeighIn: {
             /** Format: uuid */
@@ -703,6 +815,12 @@ export interface components {
             /** @enum {string} */
             source: "manual" | "home_assistant";
             sourceEventId?: string;
+            /** @description Optional plain text including line breaks. */
+            comment?: string;
+        };
+        WeighInCommentInput: {
+            /** @description Plain text. An empty string clears the existing comment. */
+            comment: string;
         };
         WeighInList: {
             items: components["schemas"]["WeighIn"][];
@@ -966,6 +1084,8 @@ export interface components {
         };
     };
     parameters: {
+        /** @description Zero-based position in the saved meal or recipe. */
+        FoodPosition: number;
         JournalID: string;
         JournalSearch: string;
         JournalLimit: number;
@@ -1213,6 +1333,8 @@ export interface operations {
                 q?: components["parameters"]["JournalSearch"];
                 limit?: components["parameters"]["JournalLimit"];
                 offset?: components["parameters"]["JournalOffset"];
+                /** @description All visible foods, shared foods, or foods owned by the caller. */
+                scope?: "all" | "shared" | "mine";
             };
             header?: never;
             path?: never;
@@ -1584,6 +1706,486 @@ export interface operations {
             503: components["responses"]["ServiceUnavailable"];
         };
     };
+    getCatalogItemPhoto: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["JournalID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description JPEG photo */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodPhoto"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description Insufficient API token permission */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Photo unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    setCatalogItemPhoto: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["JournalID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FoodPhoto"];
+            };
+        };
+        responses: {
+            /** @description Photo saved */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description Insufficient API token permission or invalid origin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Record not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    deleteCatalogItemPhoto: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["JournalID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Photo removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description Insufficient API token permission or invalid origin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Record not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    getRecipeIngredientPhoto: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["JournalID"];
+                /** @description Zero-based position in the saved meal or recipe. */
+                position: components["parameters"]["FoodPosition"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description JPEG photo */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodPhoto"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description Insufficient API token permission */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Photo unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    setRecipeIngredientPhoto: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["JournalID"];
+                /** @description Zero-based position in the saved meal or recipe. */
+                position: components["parameters"]["FoodPosition"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FoodPhoto"];
+            };
+        };
+        responses: {
+            /** @description Photo saved */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description Insufficient API token permission or invalid origin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Record not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    deleteRecipeIngredientPhoto: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["JournalID"];
+                /** @description Zero-based position in the saved meal or recipe. */
+                position: components["parameters"]["FoodPosition"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Photo removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description Insufficient API token permission or invalid origin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Record not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    getMealPhoto: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["JournalID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description JPEG photo */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodPhoto"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description Insufficient API token permission */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Photo unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    setMealPhoto: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["JournalID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FoodPhoto"];
+            };
+        };
+        responses: {
+            /** @description Photo saved */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description Insufficient API token permission or invalid origin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Record not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    deleteMealPhoto: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["JournalID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Photo removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description Insufficient API token permission or invalid origin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Record not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    getMealItemPhoto: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["JournalID"];
+                /** @description Zero-based position in the saved meal or recipe. */
+                position: components["parameters"]["FoodPosition"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description JPEG photo */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodPhoto"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description Insufficient API token permission */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Photo unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    setMealItemPhoto: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["JournalID"];
+                /** @description Zero-based position in the saved meal or recipe. */
+                position: components["parameters"]["FoodPosition"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FoodPhoto"];
+            };
+        };
+        responses: {
+            /** @description Photo saved */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description Insufficient API token permission or invalid origin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Record not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    deleteMealItemPhoto: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["JournalID"];
+                /** @description Zero-based position in the saved meal or recipe. */
+                position: components["parameters"]["FoodPosition"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Photo removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description Insufficient API token permission or invalid origin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Record not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
     listFoodPauses: {
         parameters: {
             query?: {
@@ -1910,6 +2512,49 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description Insufficient API token permission or invalid origin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Record not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    saveWeighInComment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["JournalID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WeighInCommentInput"];
+            };
+        };
+        responses: {
+            /** @description Updated weigh-in */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WeighIn"];
+                };
             };
             400: components["responses"]["InvalidRequest"];
             401: components["responses"]["Unauthenticated"];

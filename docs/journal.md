@@ -8,6 +8,8 @@ See [OpenAPI](openapi.yaml) for request and response schemas.
 ## Food catalog and meals
 
 - `/v1/food-catalog` lists and creates catalog entries. Use `q` to search by name.
+  The `scope` filter accepts `all` (default), `shared`, or `mine`; it matches
+  shared entries, owned entries, or their union as specified before pagination.
   An entry is private by default. Setting `shared` makes it readable by all
   authenticated users. Only the owner can replace or delete it.
 - A simple item can be an individual ingredient or a packaged product with a
@@ -60,6 +62,22 @@ Meals and weigh-ins can be filtered with an inclusive `from` and exclusive
 for the start of that day and the next day in the relevant time zone. List
 routes support `limit` and `offset` and return an `items` array.
 
+## Food photos
+
+Attach photos with `PUT` to these record routes:
+
+- `/v1/food-catalog/{id}/photo` for a dish or ingredient in the catalog.
+- `/v1/food-catalog/{id}/ingredients/{position}/photo` for an ingredient in a recipe.
+- `/v1/meals/{id}/photo` for a meal.
+- `/v1/meals/{id}/items/{position}/photo` for a portion in a meal.
+
+Positions start at zero. Send `{"data":"<base64>"}` with JPEG or PNG bytes
+up to 600,000 bytes. The server stores JPEG pixels with the original metadata
+removed. `GET` returns the JPEG as Base64, and `DELETE` removes the photo.
+A shared catalog entry and its ingredient photos are visible to signed-in
+users. Meal photos are private, and only owners can replace or remove photos.
+Token clients use `read` to fetch photos and `journal:write` to change them.
+
 ## Food pauses
 
 Use `POST /v1/food-pauses` to record a completed interval for your account.
@@ -89,7 +107,14 @@ need `read` for reads and `journal:write` for writes.
 
 `/v1/weigh-ins` lists and creates personal weigh-ins. Individual records can be
 retrieved or deleted by ID. A weigh-in includes a measurement time and weight
-in kilograms. Body composition and impedance fields are optional.
+in kilograms. Body composition, impedance, and a plain-text `comment` of up
+to 4,000 characters are optional. Comments can contain line breaks.
+
+Set or clear a comment on any personal weigh-in with
+`PUT /v1/weigh-ins/{id}/comment` and a JSON body such as
+`{"comment":"After breakfast"}`. An empty string clears the comment.
+The measurement and composition are preserved. Personal tokens need
+`journal:write` to create a weigh-in or edit its comment and `read` to retrieve it.
 
 Create a personal API token with the `weigh_ins:ingest` permission and store it
 in Home Assistant's secret configuration. The ingestion route records events
@@ -110,5 +135,5 @@ Send the time of the measurement and reuse the same event ID on retries.
 ```
 
 A new event returns `201`. A retry of a saved event returns `200` with the
-original record. Include only the composition values available for this
-measurement in Home Assistant.
+saved record. Repeated events preserve any comment already recorded or edited.
+Include only the composition values available for this measurement in Home Assistant.

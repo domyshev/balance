@@ -8,7 +8,7 @@ and lets you revoke them. Token management requires a browser session.
 | Permission | Access |
 |---|---|
 | `read` | Read your profile, activities, daily health, help notes, food catalog, meals, food pauses, and weigh-ins. |
-| `journal:write` | Create, replace, or delete entries in your food catalog, meals, and food pauses, and create or delete your weigh-ins. |
+| `journal:write` | Create, replace, or delete entries in your food catalog, meals, and food pauses, and create or delete your weigh-ins or edit their comments. |
 | `weigh_ins:ingest` | Submit scale events to the dedicated Home Assistant endpoint. |
 
 Select both `read` and `journal:write` for a client that looks up catalog items

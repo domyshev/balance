@@ -17,6 +17,7 @@ export function localDateTime(time: Date, timeZone: string) {
 }
 
 export function localTimeOptions(value: string, timeZone: string) {
+  if (!/^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d$/.test(value)) return []
   const wallTime = new Date(`${value}:00Z`).getTime()
   if (!Number.isFinite(wallTime)) return []
   const formatter = clockParts(timeZone)
@@ -34,7 +35,7 @@ export function localTimeOptions(value: string, timeZone: string) {
 }
 
 export function displayDateTime(instant: string, timeZone = deviceTimeZone) {
-  const options = { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'shortOffset' } as const
+  const options = { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZoneName: 'shortOffset' } as const
   try {
     return new Intl.DateTimeFormat(undefined, { ...options, timeZone }).format(new Date(instant))
   } catch {

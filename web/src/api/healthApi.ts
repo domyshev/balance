@@ -19,7 +19,9 @@ export type FoodPauseInput = Schemas['FoodPauseInput']
 export type Meal = Schemas['Meal']
 export type MealItemInput = Schemas['MealItemInput']
 export type FoodCatalogItem = Schemas['FoodCatalogItem']
+export type CatalogScope = 'all' | 'shared' | 'mine'
 export type FoodPortion = Schemas['FoodPortion']
+export type WeighIn = Schemas['WeighIn']
 
 type JournalPage = { limit: number; offset?: number }
 
@@ -68,7 +70,7 @@ const baseQuery: BaseQueryFn<QueryArgs, unknown, QueryError> = async ({ url, met
 export const healthApi = createApi({
   reducerPath: 'healthApi',
   baseQuery,
-  tagTypes: ['Session', 'Activities', 'Garmin', 'Sync', 'ActivityFieldSettings', 'Meals', 'FoodPauses'],
+  tagTypes: ['Session', 'Activities', 'Garmin', 'Sync', 'ActivityFieldSettings', 'Meals', 'FoodPauses', 'WeighIns', 'FoodCatalog', 'FoodPhotos'],
   endpoints: (builder) => ({
     getMe: builder.query<User, void>({
       query: () => ({ url: '/v1/me' }),
@@ -130,8 +132,32 @@ export const healthApi = createApi({
       query: (body) => ({ url: '/v1/meals', method: 'POST', body }),
       invalidatesTags: (_result, error) => error ? [] : ['Meals'],
     }),
-    getFoodCatalog: builder.query<Schemas['FoodCatalogList'], JournalPage & { query?: string }>({
-      query: (page) => ({ url: journalURL('/v1/food-catalog', page, page.query) }),
+    getWeighIns: builder.query<Schemas['WeighInList'], JournalPage>({
+      query: (page) => ({ url: journalURL('/v1/weigh-ins', page) }),
+      providesTags: ['WeighIns'],
+    }),
+    createWeighIn: builder.mutation<WeighIn, Schemas['WeighInInput']>({
+      query: (body) => ({ url: '/v1/weigh-ins', method: 'POST', body }),
+      invalidatesTags: (_result, error) => error ? [] : ['WeighIns'],
+    }),
+    saveWeighInComment: builder.mutation<WeighIn, Schemas['WeighInCommentInput'] & { id: string }>({
+      query: ({ id, ...body }) => ({ url: `/v1/weigh-ins/${encodeURIComponent(id)}/comment`, method: 'PUT', body }),
+      invalidatesTags: (_result, error) => error ? [] : ['WeighIns'],
+    }),
+    getFoodCatalog: builder.query<Schemas['FoodCatalogList'], JournalPage & { query?: string; scope?: CatalogScope }>({
+      query: (page) => ({
+        url: journalURL('/v1/food-catalog', page, page.query) + (page.scope && page.scope !== 'all' ? `&scope=${page.scope}` : ''),
+      }),
+      providesTags: ['FoodCatalog'],
+    }),
+    getFoodPhoto: builder.query<Schemas['FoodPhoto'], string>({
+      query: (url) => ({ url }),
+      providesTags: (_result, _error, id) => [{ type: 'FoodPhotos', id }],
+      keepUnusedDataFor: 10,
+    }),
+    saveFoodPhoto: builder.mutation<void, { path: string; data?: string }>({
+      query: ({ path, data }) => ({ url: path, method: data ? 'PUT' : 'DELETE', body: data ? { data } : undefined }),
+      invalidatesTags: (_result, error, { path }) => error ? [] : ['FoodCatalog', 'Meals', { type: 'FoodPhotos', id: path }],
     }),
     getGarminConnection: builder.query<GarminConnection, void>({
       query: () => ({ url: '/v1/integrations/garmin' }),
@@ -169,6 +195,11 @@ export const {
   useGetFoodPausesQuery,
   useGetMealsQuery,
   useGetFoodCatalogQuery,
+  useGetFoodPhotoQuery,
+  useSaveFoodPhotoMutation,
+  useGetWeighInsQuery,
+  useCreateWeighInMutation,
+  useSaveWeighInCommentMutation,
   useConnectGarminMutation,
   useGetActivityQuery,
   useGetActivityFieldSettingsQuery,
