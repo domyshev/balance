@@ -157,6 +157,40 @@ func TestJournalWithPostgreSQL(t *testing.T) {
 	request("POST", "/v1/meals", mealBody, otherCookie, "invalid", 401, nil)
 	request("GET", "/v1/meals/"+meal.ID, "", nil, mealWriter.Token, 403, nil)
 	request("GET", "/v1/meals/"+meal.ID, "", nil, reader.Token, 200, nil)
+	pauseBody := `{"startedAt":"2026-10-25T02:30:00+02:00","endedAt":"2026-10-25T02:30:00+01:00","timeZone":"Europe/Madrid"}`
+	var pause health.FoodPause
+	request("POST", "/v1/food-pauses", pauseBody, nil, "", 401, nil)
+	request("POST", "/v1/food-pauses", pauseBody, nil, reader.Token, 403, nil)
+	request("POST", "/v1/food-pauses", pauseBody, nil, scale.Token, 403, nil)
+	request("POST", "/v1/food-pauses", strings.Replace(pauseBody, "+01:00", "+02:00", 1), otherCookie, "", 400, nil)
+	request("POST", "/v1/food-pauses", strings.Replace(pauseBody, "Europe/Madrid", "Local", 1), otherCookie, "", 400, nil)
+	request("POST", "/v1/food-pauses", strings.Replace(pauseBody, "+02:00", "", 1), otherCookie, "", 400, nil)
+	request("POST", "/v1/food-pauses", pauseBody, nil, mealWriter.Token, 201, &pause)
+	if pause.TimeZone != "Europe/Madrid" || pause.StartedAt.Format(time.RFC3339) != "2026-10-25T00:30:00Z" || pause.EndedAt.Sub(pause.StartedAt) != time.Hour {
+		t.Fatalf("food pause time or zone is incorrect: %+v", pause)
+	}
+	pausePath := "/v1/food-pauses/" + pause.ID
+	request("GET", pausePath, "", nil, reader.Token, 200, nil)
+	request("GET", pausePath, "", ownerCookie, "", 404, nil)
+	request("PUT", pausePath, pauseBody, ownerCookie, "", 404, nil)
+	request("DELETE", pausePath, "", ownerCookie, "", 404, nil)
+	var pauses struct{ Items []health.FoodPause }
+	request("GET", "/v1/food-pauses", "", ownerCookie, "", 200, &pauses)
+	if len(pauses.Items) != 0 {
+		t.Fatalf("other account can see food pause: %+v", pauses.Items)
+	}
+	request("GET", "/v1/food-pauses?from=2026-10-25T00:30:00Z&before=2026-10-25T01:00:00Z", "", otherCookie, "", 200, &pauses)
+	if len(pauses.Items) != 1 || pauses.Items[0] != pause {
+		t.Fatalf("could not list the saved food pause by start time: %+v", pauses.Items)
+	}
+	var updatedPause health.FoodPause
+	request("PUT", pausePath, strings.Replace(pauseBody, "02:30:00+01:00", "03:30:00+01:00", 1), otherCookie, "", 200, &updatedPause)
+	if updatedPause.EndedAt.Sub(updatedPause.StartedAt) != 2*time.Hour {
+		t.Fatalf("food pause was not updated: %+v", updatedPause)
+	}
+	request("DELETE", pausePath, "", nil, mealWriter.Token, 204, nil)
+	request("GET", pausePath, "", otherCookie, "", 404, nil)
+
 	if _, err := admin.Exec(ctx, "UPDATE api_tokens SET created_at = now() - interval '2 days', expires_at = now() - interval '1 day' WHERE id = $1", reader.ID); err != nil {
 		t.Fatal(err)
 	}

@@ -21,6 +21,9 @@ func (s *Server) registerJournalRoutes(mux *http.ServeMux) {
 	for _, path := range []string{"GET /v1/meals", "POST /v1/meals", "GET /v1/meals/{id}", "PUT /v1/meals/{id}", "DELETE /v1/meals/{id}"} {
 		mux.Handle(path, s.requireTokenOrSession(journalScope(path), http.HandlerFunc(s.handleMeals)))
 	}
+	for _, path := range []string{"GET /v1/food-pauses", "POST /v1/food-pauses", "GET /v1/food-pauses/{id}", "PUT /v1/food-pauses/{id}", "DELETE /v1/food-pauses/{id}"} {
+		mux.Handle(path, s.requireTokenOrSession(journalScope(path), http.HandlerFunc(s.handleFoodPauses)))
+	}
 	for _, path := range []string{"GET /v1/weigh-ins", "POST /v1/weigh-ins", "GET /v1/weigh-ins/{id}", "DELETE /v1/weigh-ins/{id}"} {
 		mux.Handle(path, s.requireTokenOrSession(journalScope(path), http.HandlerFunc(s.handleWeighIns)))
 	}
@@ -114,6 +117,37 @@ func (s *Server) handleMeals(w http.ResponseWriter, r *http.Request) {
 		}
 	case http.MethodDelete:
 		s.writeJournalResult(w, r, http.StatusNoContent, nil, repo.DeleteMeal(ctx, userID, id))
+	}
+}
+
+func (s *Server) handleFoodPauses(w http.ResponseWriter, r *http.Request) {
+	repo, ok := s.journalRequest(w, r)
+	if !ok {
+		return
+	}
+	ctx, userID, id := r.Context(), userFromContext(r.Context()).ID, r.PathValue("id")
+	switch r.Method {
+	case http.MethodGet, http.MethodHead:
+		if id != "" {
+			pause, err := repo.GetFoodPause(ctx, userID, id)
+			s.writeJournalResult(w, r, http.StatusOK, pause, err)
+			return
+		}
+		window, err := journalRange(r.URL.Query())
+		if err != nil {
+			s.writeJournalError(w, r, err)
+			return
+		}
+		items, err := repo.ListFoodPauses(ctx, userID, window)
+		s.writeJournalResult(w, r, http.StatusOK, map[string]any{"items": items}, err)
+	case http.MethodPost, http.MethodPut:
+		var input health.FoodPauseInput
+		if s.decodeJSON(w, r, &input) {
+			pause, err := repo.SaveFoodPause(ctx, userID, id, input)
+			s.writeJournalResult(w, r, journalSaveStatus(id), pause, err)
+		}
+	case http.MethodDelete:
+		s.writeJournalResult(w, r, http.StatusNoContent, nil, repo.DeleteFoodPause(ctx, userID, id))
 	}
 }
 

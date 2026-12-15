@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useDispatch } from 'react-redux'
-import { Route, Routes, useLocation } from 'react-router-dom'
+import { Link as RouterLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import GarminIcon from '@mui/icons-material/WatchRounded'
 import LogoutRounded from '@mui/icons-material/LogoutRounded'
 import MenuRounded from '@mui/icons-material/MenuRounded'
@@ -12,6 +12,7 @@ import DarkModeRounded from '@mui/icons-material/DarkModeRounded'
 import BrightnessAutoRounded from '@mui/icons-material/BrightnessAutoRounded'
 import SyncRounded from '@mui/icons-material/SyncRounded'
 import QueryStatsRounded from '@mui/icons-material/QueryStatsRounded'
+import ExpandMoreRounded from '@mui/icons-material/ExpandMoreRounded'
 import FavoriteBorderRounded from '@mui/icons-material/FavoriteBorderRounded'
 import { Help } from '../features/help/Help'
 import {
@@ -50,12 +51,21 @@ import { ActivitiesPage } from '../features/activities/ActivitiesPage'
 import { ApiTokensDialog } from '../features/apiTokens/ApiTokensDialog'
 import { ActivityDetailsPage } from '../features/activities/ActivityDetailsPage'
 import { GarminDrawer } from '../features/garmin/GarminDrawer'
+import { FoodPauseDialog, MealDialog } from '../features/nutrition/JournalDialogs'
+import { FoodCatalogPage, FoodPausesPage, MealsPage } from '../features/nutrition/NutritionPages'
 import type { AppDispatch } from '../store'
 import { resetUiState } from '../store'
 import { version } from '../../package.json'
 import { useThemeMode } from '../ThemeMode'
 import { HealthLogo } from '../components/HealthLogo'
 import { appName } from '../appName'
+
+const sections = [
+  { path: '/', label: 'Activities' },
+  { path: '/food-pauses', label: 'Food pauses' },
+  { path: '/meals', label: 'Meals' },
+  { path: '/food-catalog', label: 'Food catalog' },
+] as const
 
 interface AppShellProps {
   user: User
@@ -74,7 +84,17 @@ function useDocumentVisible() {
 
 export function AppShell({ user, onLoggedOut }: AppShellProps) {
   const dispatch = useDispatch<AppDispatch>()
-  const { pathname } = useLocation()
+  const { pathname, key: locationKey } = useLocation()
+  const navigate = useNavigate()
+  const section = sections.find(({ path }) => path === pathname) ?? sections[0]
+  const activityDetails = pathname.startsWith('/activities/')
+  const [sectionsAnchor, setSectionsAnchor] = useState<HTMLElement | null>(null)
+  const [journalDialog, setJournalDialog] = useState<'meal' | 'pause' | null>(null)
+
+  function finishJournalEntry(path: string) {
+    setJournalDialog(null)
+    void navigate(path)
+  }
   const [deployedAt, setDeployedAt] = useState<string>()
   const { mode, setMode } = useThemeMode()
   const completedRunRef = useRef<string | undefined>(undefined)
@@ -185,15 +205,28 @@ export function AppShell({ user, onLoggedOut }: AppShellProps) {
     <Box sx={{ minHeight: '100dvh' }}>
       <AppBar color="transparent" elevation={0} position="sticky" sx={{ backdropFilter: 'blur(18px)', borderBottom: '1px solid', borderColor: 'divider' }}>
         <Toolbar sx={{ gap: { xs: 0, sm: 1.25 }, px: { xs: 1, sm: 3 }, position: 'relative', '& .header-action': { color: 'text.secondary', p: { xs: 0.25, sm: 1 }, '& svg': { fontSize: 20 } } }}>
-          <Stack direction="row" spacing={1} sx={{ flexGrow: 1, alignItems: 'center' }}>
+          <Stack direction="row" spacing={1} sx={{ flexGrow: { xs: 0, sm: 1 }, alignItems: 'center', flexShrink: 0 }}>
             <HealthLogo />
             <Typography sx={{ display: { xs: 'none', sm: 'block' }, fontWeight: 850, letterSpacing: '-0.03em' }} variant="h6">{appName}</Typography>
           </Stack>
-          {(pathname === '/' || !pathname.startsWith('/activities/')) && <Box component="nav" aria-label="Breadcrumb" sx={{ position: 'absolute', left: '50%', transform: 'translateX(-50%)', display: 'flex', alignItems: 'center', gap: 0.5, fontSize: '1rem', fontWeight: 760, letterSpacing: '-0.04em', whiteSpace: 'nowrap' }}>
+          <Box component="nav" aria-label="Breadcrumb" sx={{ position: { xs: 'static', sm: 'absolute' }, left: '50%', transform: { sm: 'translateX(-50%)' }, flex: { xs: 1, sm: 'initial' }, minWidth: 0, display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 0.5, fontSize: '1rem', fontWeight: 760, letterSpacing: '-0.04em', whiteSpace: 'nowrap' }}>
             <FavoriteBorderRounded titleAccess="Home" sx={{ fontSize: 'calc(1em + 8px)', color: 'primary.main', '@keyframes heart-pulse': { '0%, 9%, 18%, 33%, 42%, 51%, 66%, 75%, 84%, 93%, 100%': { transform: 'scale(1)' }, '4%, 13%, 22%, 37%, 46%, 55%, 70%, 79%, 88%, 97%': { transform: 'scale(1.22)' } }, '&:hover': { animation: 'heart-pulse 2.8s ease-in-out infinite' }, '@media (prefers-reduced-motion: reduce)': { '&:hover': { animation: 'none' } } }} />
             <Box component="span" aria-hidden="true">»</Box>
-            <Typography component="h1" aria-current="page" sx={{ fontSize: 'inherit', fontWeight: 'inherit', letterSpacing: 'inherit' }}>Activities</Typography>
-          </Box>}
+            <Typography component={activityDetails ? 'div' : 'h1'} aria-current={activityDetails ? undefined : 'page'} sx={{ font: 'inherit', letterSpacing: 'inherit', minWidth: 0 }}>
+              <Box component="button" type="button" id="section-picker" aria-haspopup="menu" aria-expanded={Boolean(sectionsAnchor)}
+                aria-controls={sectionsAnchor ? 'section-menu' : undefined} onClick={(event) => setSectionsAnchor(event.currentTarget)}
+                sx={{ display: 'flex', alignItems: 'center', gap: 0.25, minWidth: 0, maxWidth: '100%', py: 0.75, px: 0, border: 0, borderRadius: 1, bgcolor: 'transparent', color: 'text.primary', font: 'inherit', letterSpacing: 'inherit', cursor: 'pointer' }}>
+                <Box component="span" sx={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{section.label}</Box>
+                <ExpandMoreRounded sx={{ fontSize: 18, flexShrink: 0 }} />
+              </Box>
+            </Typography>
+            <Menu anchorEl={sectionsAnchor} onClose={() => setSectionsAnchor(null)} open={Boolean(sectionsAnchor)}
+              slotProps={{ list: { id: 'section-menu', 'aria-labelledby': 'section-picker' } }}>
+              {sections.map((entry) => <MenuItem key={entry.path} component={RouterLink} to={entry.path}
+                selected={entry === section} aria-current={entry === section ? 'page' : undefined}
+                onClick={() => setSectionsAnchor(null)}>{entry.label}</MenuItem>)}
+            </Menu>
+          </Box>
           <Chip
             color={syncRun?.status === 'failed' ? 'error' : reconnectRequired || syncPartial ? 'warning' : 'default'}
             label={syncLabel}
@@ -277,11 +310,16 @@ export function AppShell({ user, onLoggedOut }: AppShellProps) {
       <Box component="main" sx={{ mx: 'auto', maxWidth: 1180, px: { xs: 2, sm: 4 }, pt: 2, pb: { xs: 2, sm: 4 } }}>
         <Routes>
           <Route element={<ActivitiesPage />} path="/" />
+          <Route element={<FoodPausesPage key={locationKey} />} path="/food-pauses" />
+          <Route element={<MealsPage key={locationKey} />} path="/meals" />
+          <Route element={<FoodCatalogPage />} path="/food-catalog" />
           <Route element={<ActivityDetailsPage />} path="/activities/:activityId" />
           <Route element={<ActivitiesPage />} path="*" />
         </Routes>
       </Box>
-      <Help key={user.id} userId={user.id} statisticsOpen={helpStatisticsOpen} onCloseStatistics={() => setHelpStatisticsOpen(false)} />
+      <Help key={user.id} userId={user.id} statisticsOpen={helpStatisticsOpen} onAddMeal={() => setJournalDialog('meal')} onAddFoodPause={() => setJournalDialog('pause')} onCloseStatistics={() => setHelpStatisticsOpen(false)} />
+      {journalDialog === 'meal' && <MealDialog onClose={() => setJournalDialog(null)} onSaved={() => finishJournalEntry('/meals')} />}
+      {journalDialog === 'pause' && <FoodPauseDialog onClose={() => setJournalDialog(null)} onSaved={() => finishJournalEntry('/food-pauses')} />}
       <GarminDrawer onClose={() => setDrawerOpen(false)} open={drawerOpen} />
       <Box aria-live="polite" sx={{ height: 0, overflow: 'hidden' }}>{syncLabel}</Box>
     </Box>

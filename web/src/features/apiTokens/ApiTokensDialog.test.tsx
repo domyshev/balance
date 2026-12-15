@@ -22,7 +22,7 @@ it('creates a journal token, clears the one-time credential and can revoke it', 
   await screen.findByText('No API tokens yet.')
   const user = userEvent.setup()
   await user.type(screen.getByRole('textbox', { name: 'Token name' }), 'Meal logger')
-  await user.click(screen.getByRole('checkbox', { name: 'Add, edit and delete meals, foods and weigh-ins' }))
+  await user.click(screen.getByRole('checkbox', { name: 'Add, edit and delete meals, food pauses, foods and weigh-ins' }))
   await user.click(screen.getByRole('button', { name: 'Create token' }))
 
   expect(await screen.findByRole('textbox', { name: 'New API token' })).toHaveValue(credential)

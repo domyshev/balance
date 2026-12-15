@@ -230,6 +230,71 @@ paths:
         "403": {description: Insufficient API token permission or invalid origin}
         "404": {description: Record not found}
         "503": {$ref: "#/components/responses/ServiceUnavailable"}
+  /v1/food-pauses:
+    get:
+      description: Lists the authenticated user’s pauses, newest start first. The from and before filters apply to startedAt.
+      operationId: listFoodPauses
+      security: [{sessionCookie: []}, {apiToken: []}]
+      x-api-token-scope: "read"
+      parameters:
+        - {$ref: "#/components/parameters/JournalFrom"}
+        - {$ref: "#/components/parameters/JournalBefore"}
+        - {$ref: "#/components/parameters/JournalLimit"}
+        - {$ref: "#/components/parameters/JournalOffset"}
+      responses:
+        "200": {description: Current page, content: {application/json: {schema: {$ref: "#/components/schemas/FoodPauseList"}}}}
+        "400": {$ref: "#/components/responses/InvalidRequest"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "503": {$ref: "#/components/responses/ServiceUnavailable"}
+        "403": {description: Insufficient API token permission or invalid origin}
+    post:
+      operationId: createFoodPause
+      security: [{sessionCookie: []}, {apiToken: []}]
+      x-api-token-scope: "journal:write"
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/FoodPauseInput"}}}}
+      responses:
+        "201": {description: Created, content: {application/json: {schema: {$ref: "#/components/schemas/FoodPause"}}}}
+        "400": {$ref: "#/components/responses/InvalidRequest"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {description: Insufficient API token permission or invalid origin}
+        "503": {$ref: "#/components/responses/ServiceUnavailable"}
+  /v1/food-pauses/{id}:
+    parameters:
+      - {$ref: "#/components/parameters/JournalID"}
+    get:
+      operationId: getFoodPause
+      security: [{sessionCookie: []}, {apiToken: []}]
+      x-api-token-scope: "read"
+      responses:
+        "200": {description: Record, content: {application/json: {schema: {$ref: "#/components/schemas/FoodPause"}}}}
+        "400": {$ref: "#/components/responses/InvalidRequest"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "404": {description: Record not found}
+        "503": {$ref: "#/components/responses/ServiceUnavailable"}
+        "403": {description: Insufficient API token permission or invalid origin}
+    put:
+      operationId: replaceFoodPause
+      security: [{sessionCookie: []}, {apiToken: []}]
+      x-api-token-scope: "journal:write"
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/FoodPauseInput"}}}}
+      responses:
+        "200": {description: Replaced, content: {application/json: {schema: {$ref: "#/components/schemas/FoodPause"}}}}
+        "400": {$ref: "#/components/responses/InvalidRequest"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {description: Insufficient API token permission or invalid origin}
+        "404": {description: Record not found}
+        "503": {$ref: "#/components/responses/ServiceUnavailable"}
+    delete:
+      operationId: deleteFoodPause
+      security: [{sessionCookie: []}, {apiToken: []}]
+      x-api-token-scope: "journal:write"
+      responses:
+        "204": {description: Deleted}
+        "400": {$ref: "#/components/responses/InvalidRequest"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {description: Insufficient API token permission or invalid origin}
+        "404": {description: Record not found}
+        "503": {$ref: "#/components/responses/ServiceUnavailable"}
   /v1/weigh-ins:
     get:
       operationId: listWeighIns
@@ -670,6 +735,28 @@ components:
       required: [items]
       properties:
         items: {type: array, items: {$ref: "#/components/schemas/Meal"}}
+    FoodPauseInput:
+      type: object
+      additionalProperties: false
+      required: [startedAt, endedAt, timeZone]
+      properties:
+        startedAt: {type: string, format: date-time, description: RFC 3339 instant with UTC or a numeric offset.}
+        endedAt: {type: string, format: date-time, description: RFC 3339 instant strictly after startedAt.}
+        timeZone: {type: string, minLength: 1, maxLength: 100, example: Europe/Madrid, description: IANA time zone used to display the interval.}
+    FoodPause:
+      type: object
+      additionalProperties: false
+      required: [id, startedAt, endedAt, timeZone]
+      properties:
+        id: {type: string, format: uuid}
+        startedAt: {type: string, format: date-time, description: Start instant in UTC.}
+        endedAt: {type: string, format: date-time, description: End instant in UTC.}
+        timeZone: {type: string, description: IANA time zone used to display the interval.}
+    FoodPauseList:
+      type: object
+      required: [items]
+      properties:
+        items: {type: array, items: {$ref: "#/components/schemas/FoodPause"}}
     BodyComposition:
       type: object
       additionalProperties: false

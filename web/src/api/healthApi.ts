@@ -14,6 +14,20 @@ export type GarminConnection = Schemas['GarminConnection']
 export type GarminConnectResult = Schemas['GarminConnectResult']
 export type SyncRun = Schemas['SyncRun']
 export type ActivityFieldSetting = Schemas['ActivityFieldSetting']
+export type FoodPause = Schemas['FoodPause']
+export type FoodPauseInput = Schemas['FoodPauseInput']
+export type Meal = Schemas['Meal']
+export type MealItemInput = Schemas['MealItemInput']
+export type FoodCatalogItem = Schemas['FoodCatalogItem']
+export type FoodPortion = Schemas['FoodPortion']
+
+type JournalPage = { limit: number; offset?: number }
+
+function journalURL(path: string, { limit, offset = 0 }: JournalPage, query?: string) {
+  const params = new URLSearchParams({ limit: String(limit), offset: String(offset) })
+  if (query) params.set('q', query)
+  return `${path}?${params}`
+}
 
 type QueryArgs = {
   url: string
@@ -54,7 +68,7 @@ const baseQuery: BaseQueryFn<QueryArgs, unknown, QueryError> = async ({ url, met
 export const healthApi = createApi({
   reducerPath: 'healthApi',
   baseQuery,
-  tagTypes: ['Session', 'Activities', 'Garmin', 'Sync', 'ActivityFieldSettings'],
+  tagTypes: ['Session', 'Activities', 'Garmin', 'Sync', 'ActivityFieldSettings', 'Meals', 'FoodPauses'],
   endpoints: (builder) => ({
     getMe: builder.query<User, void>({
       query: () => ({ url: '/v1/me' }),
@@ -100,6 +114,25 @@ export const healthApi = createApi({
       },
       invalidatesTags: (_result, error) => error ? [] : ['ActivityFieldSettings'],
     }),
+    getFoodPauses: builder.query<Schemas['FoodPauseList'], JournalPage>({
+      query: (page) => ({ url: journalURL('/v1/food-pauses', page) }),
+      providesTags: ['FoodPauses'],
+    }),
+    createFoodPause: builder.mutation<FoodPause, FoodPauseInput>({
+      query: (body) => ({ url: '/v1/food-pauses', method: 'POST', body }),
+      invalidatesTags: (_result, error) => error ? [] : ['FoodPauses'],
+    }),
+    getMeals: builder.query<Schemas['MealList'], JournalPage>({
+      query: (page) => ({ url: journalURL('/v1/meals', page) }),
+      providesTags: ['Meals'],
+    }),
+    createMeal: builder.mutation<Meal, Schemas['MealInput']>({
+      query: (body) => ({ url: '/v1/meals', method: 'POST', body }),
+      invalidatesTags: (_result, error) => error ? [] : ['Meals'],
+    }),
+    getFoodCatalog: builder.query<Schemas['FoodCatalogList'], JournalPage & { query?: string }>({
+      query: (page) => ({ url: journalURL('/v1/food-catalog', page, page.query) }),
+    }),
     getGarminConnection: builder.query<GarminConnection, void>({
       query: () => ({ url: '/v1/integrations/garmin' }),
       providesTags: ['Garmin'],
@@ -131,6 +164,11 @@ export const healthApi = createApi({
 })
 
 export const {
+  useCreateFoodPauseMutation,
+  useCreateMealMutation,
+  useGetFoodPausesQuery,
+  useGetMealsQuery,
+  useGetFoodCatalogQuery,
   useConnectGarminMutation,
   useGetActivityQuery,
   useGetActivityFieldSettingsQuery,

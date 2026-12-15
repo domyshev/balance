@@ -205,6 +205,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/food-pauses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Lists the authenticated user’s pauses, newest start first. The from and before filters apply to startedAt. */
+        get: operations["listFoodPauses"];
+        put?: never;
+        post: operations["createFoodPause"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/food-pauses/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["JournalID"];
+            };
+            cookie?: never;
+        };
+        get: operations["getFoodPause"];
+        put: operations["replaceFoodPause"];
+        post?: never;
+        delete: operations["deleteFoodPause"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/weigh-ins": {
         parameters: {
             query?: never;
@@ -590,6 +625,42 @@ export interface components {
         };
         MealList: {
             items: components["schemas"]["Meal"][];
+        };
+        FoodPauseInput: {
+            /**
+             * Format: date-time
+             * @description RFC 3339 instant with UTC or a numeric offset.
+             */
+            startedAt: string;
+            /**
+             * Format: date-time
+             * @description RFC 3339 instant strictly after startedAt.
+             */
+            endedAt: string;
+            /**
+             * @description IANA time zone used to display the interval.
+             * @example Europe/Madrid
+             */
+            timeZone: string;
+        };
+        FoodPause: {
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: date-time
+             * @description Start instant in UTC.
+             */
+            startedAt: string;
+            /**
+             * Format: date-time
+             * @description End instant in UTC.
+             */
+            endedAt: string;
+            /** @description IANA time zone used to display the interval. */
+            timeZone: string;
+        };
+        FoodPauseList: {
+            items: components["schemas"]["FoodPause"][];
         };
         BodyComposition: {
             impedanceOhm?: number;
@@ -1477,6 +1548,196 @@ export interface operations {
         };
     };
     deleteMeal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["JournalID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description Insufficient API token permission or invalid origin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Record not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    listFoodPauses: {
+        parameters: {
+            query?: {
+                /** @description Inclusive lower bound. */
+                from?: components["parameters"]["JournalFrom"];
+                /** @description Exclusive upper bound. */
+                before?: components["parameters"]["JournalBefore"];
+                limit?: components["parameters"]["JournalLimit"];
+                offset?: components["parameters"]["JournalOffset"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current page */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodPauseList"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description Insufficient API token permission or invalid origin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    createFoodPause: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FoodPauseInput"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodPause"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description Insufficient API token permission or invalid origin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    getFoodPause: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["JournalID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Record */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodPause"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description Insufficient API token permission or invalid origin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Record not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    replaceFoodPause: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["JournalID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FoodPauseInput"];
+            };
+        };
+        responses: {
+            /** @description Replaced */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodPause"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description Insufficient API token permission or invalid origin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Record not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    deleteFoodPause: {
         parameters: {
             query?: never;
             header?: never;

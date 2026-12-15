@@ -1,0 +1,222 @@
+import { useState, type FormEvent, type ReactNode } from 'react'
+import { Alert, Autocomplete, Button, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, Stack, TextField, Typography } from '@mui/material'
+
+import { useCreateFoodPauseMutation, useCreateMealMutation, useGetFoodCatalogQuery, type FoodCatalogItem, type MealItemInput } from '../../api/healthApi'
+import { deviceTimeZone, displayDateTime, localDateTime, localTimeOptions } from './time'
+
+type DialogProps = { onClose: () => void; onSaved: () => void }
+type LocalTime = { value: string; instant?: string }
+const timeZones = [...new Set([deviceTimeZone, 'UTC', ...(Intl.supportedValuesOf?.('timeZone') ?? [])])].sort()
+const units = ['g', 'ml', 'piece', 'serving'] as const
+type Unit = typeof units[number]
+
+function initialTime() {
+  const now = new Date()
+  now.setUTCSeconds(0, 0)
+  return { value: localDateTime(now, deviceTimeZone), instant: now.toISOString() }
+}
+
+function selectedInstant(value: LocalTime, options: string[]) {
+  return options.length === 1 ? options[0] : options.find((instant) => instant === value.instant)
+}
+
+function DateTimeField({ label, value, options, timeZone, onChange }: {
+  label: string
+  value: LocalTime
+  options: string[]
+  timeZone: string
+  onChange: (value: LocalTime) => void
+}) {
+  const missingTime = value.value !== '' && options.length === 0
+  return <>
+    <TextField
+      label={label}
+      required
+      type="datetime-local"
+      value={value.value}
+      onChange={(event) => onChange({ value: event.target.value })}
+      error={missingTime}
+      helperText={missingTime ? 'This time does not exist in the selected time zone.' : undefined}
+      slotProps={{ inputLabel: { shrink: true } }}
+      fullWidth
+    />
+    {options.length > 1 && <TextField
+      select
+      required
+      label={`${label} offset`}
+      helperText="This local time occurs twice. Choose the intended offset."
+      value={selectedInstant(value, options) ?? ''}
+      onChange={(event) => onChange({ ...value, instant: event.target.value })}
+    >
+      {options.map((instant) => <MenuItem key={instant} value={instant}>{displayDateTime(instant, timeZone)}</MenuItem>)}
+    </TextField>}
+  </>
+}
+
+function JournalDialog({ title, children, onSubmit, onClose, saving, ready, error }: {
+  title: string
+  children: ReactNode
+  onSubmit: (event: FormEvent<HTMLFormElement>) => void
+  onClose: () => void
+  saving: boolean
+  ready: boolean
+  error?: string
+}) {
+  return <Dialog open fullWidth maxWidth="sm" onClose={saving ? undefined : onClose} aria-labelledby="journal-dialog-title">
+    <DialogTitle id="journal-dialog-title">{title}</DialogTitle>
+    <form onSubmit={onSubmit}>
+      <DialogContent dividers sx={{ maxHeight: 'min(60dvh, 620px)' }}>
+        <Stack spacing={2}>
+          <fieldset disabled={saving} style={{ border: 0, padding: 0, margin: 0, minInlineSize: 0 }}>
+            <Stack spacing={2}>{children}</Stack>
+          </fieldset>
+          {error && <Alert severity="error">{error}</Alert>}
+        </Stack>
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={onClose} disabled={saving}>Cancel</Button>
+        <Button type="submit" variant="contained" disabled={saving || !ready}>{saving ? 'Saving…' : 'Save'}</Button>
+      </DialogActions>
+    </form>
+  </Dialog>
+}
+
+export function FoodPauseDialog({ onClose, onSaved }: DialogProps) {
+  const [timeZone, setTimeZone] = useState(deviceTimeZone)
+  const [start, setStart] = useState<LocalTime>({ value: '' })
+  const [end, setEnd] = useState<LocalTime>(initialTime)
+  const [save, state] = useCreateFoodPauseMutation()
+  const startOptions = localTimeOptions(start.value, timeZone)
+  const endOptions = localTimeOptions(end.value, timeZone)
+  const startedAt = selectedInstant(start, startOptions)
+  const endedAt = selectedInstant(end, endOptions)
+  const invalidOrder = startedAt !== undefined && endedAt !== undefined && Date.parse(startedAt) >= Date.parse(endedAt)
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!startedAt || !endedAt || invalidOrder || state.isLoading) return
+    const result = await save({ startedAt, endedAt, timeZone })
+    if ('data' in result) onSaved()
+  }
+
+  return <JournalDialog title="Add food pause" onClose={onClose} onSubmit={(event) => void submit(event)}
+    saving={state.isLoading} ready={Boolean(startedAt && endedAt && !invalidOrder)}
+    error={state.error && ('data' in state.error ? state.error.data.message : 'Could not save your food pause.')}
+  >
+    <Autocomplete disableClearable options={timeZones} value={timeZone} onChange={(_event, zone) => {
+      setTimeZone(zone)
+      setStart({ value: start.value })
+      setEnd({ value: end.value })
+    }} renderInput={(params) => <TextField {...params} label="Time zone" />} />
+    <DateTimeField label="Started at" value={start} options={startOptions} onChange={setStart} timeZone={timeZone} />
+    <DateTimeField label="Ended at" value={end} options={endOptions} onChange={setEnd} timeZone={timeZone} />
+    {invalidOrder && <Alert severity="error">The end must be after the start.</Alert>}
+  </JournalDialog>
+}
+
+type MealDraftItem = { id: number; name: string; kcal: string; catalogItem: FoodCatalogItem | null; amount: string; unit: Unit }
+
+function emptyItem(id: number): MealDraftItem {
+  return { id, name: '', kcal: '', catalogItem: null, amount: '1', unit: 'serving' }
+}
+
+function mealItem(draft: MealDraftItem): MealItemInput | undefined {
+  const quantity = { amount: Number(draft.amount), unit: draft.unit }
+  if (!(quantity.amount >= 0.000001 && quantity.amount <= 1_000_000)) return
+  if (draft.catalogItem) return { quantity, catalogItemId: draft.catalogItem.id }
+  const name = draft.name.trim()
+  const kcal = Number(draft.kcal)
+  if (!name || !(kcal >= 0 && kcal <= 1_000_000)) return
+  const energy = draft.kcal === '' ? undefined : { ...quantity, kcal }
+  return { quantity, food: { name, energy } }
+}
+
+function MealItemFields({ item, index, removable, onChange, onRemove }: {
+  item: MealDraftItem
+  index: number
+  removable: boolean
+  onChange: (item: MealDraftItem) => void
+  onRemove: () => void
+}) {
+  const [source, setSource] = useState<'manual' | 'catalog'>('manual')
+  const [search, setSearch] = useState('')
+  const { currentData, isFetching, isError } = useGetFoodCatalogQuery({ limit: 30, query: search.trim() }, { skip: source !== 'catalog' })
+  const basis = item.catalogItem?.recipe?.yield ?? item.catalogItem?.energy
+  return <Stack spacing={1.5} role="group" aria-label={`Food item ${index + 1}`} sx={{ p: 2, border: '1px solid', borderColor: 'divider', borderRadius: 2 }}>
+    <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
+      <Typography sx={{ fontWeight: 650 }}>Food item {index + 1}</Typography>
+      {removable && <Button size="small" onClick={onRemove} aria-label={`Remove food item ${index + 1}`}>Remove</Button>}
+    </Stack>
+    <TextField select size="small" label="Source" value={source} onChange={(event) => {
+      const next = event.target.value as typeof source
+      setSource(next)
+      onChange(emptyItem(item.id))
+      setSearch('')
+    }}>
+      <MenuItem value="manual">Enter food</MenuItem>
+      <MenuItem value="catalog">Food catalog</MenuItem>
+    </TextField>
+    {source === 'manual' ? <>
+      <TextField size="small" required label="Food name" value={item.name} onChange={(event) => onChange({ ...item, name: event.target.value })} slotProps={{ htmlInput: { maxLength: 200 } }} />
+      <TextField size="small" label="Calories for this amount (kcal)" value={item.kcal} onChange={(event) => onChange({ ...item, kcal: event.target.value })}
+        type="number" slotProps={{ htmlInput: { min: 0, max: 1_000_000, step: 'any' } }} />
+    </> : <Autocomplete
+      size="small"
+      options={currentData?.items ?? []}
+      value={item.catalogItem}
+      loading={isFetching}
+      noOptionsText={isError ? 'Could not load catalog' : 'No matching foods'}
+      filterOptions={(options) => options}
+      getOptionLabel={(food) => food.name}
+      getOptionKey={(food) => food.id}
+      isOptionEqualToValue={(option, value) => option.id === value.id}
+      onInputChange={(_event, value, reason) => { if (reason === 'input' || reason === 'clear') setSearch(value) }}
+      onChange={(_event, food) => {
+        const quantity = food?.recipe?.yield ?? food?.energy
+        onChange({ ...item, name: '', catalogItem: food, amount: String(quantity?.amount ?? 1), unit: quantity?.unit ?? 'serving' })
+      }}
+      renderInput={(params) => <TextField {...params} required label="Choose a catalog item" />}
+    />}
+    <Stack direction="row" spacing={1.5}>
+      <TextField size="small" required fullWidth label="Amount" type="number" value={item.amount}
+        onChange={(event) => onChange({ ...item, amount: event.target.value })}
+        slotProps={{ htmlInput: { min: 0.000001, max: 1_000_000, step: 'any' } }} />
+      <TextField select size="small" fullWidth label="Unit" value={item.unit} disabled={Boolean(basis)}
+        onChange={(event) => onChange({ ...item, unit: event.target.value as Unit })}>
+        {units.map((unit) => <MenuItem key={unit} value={unit}>{unit}</MenuItem>)}
+      </TextField>
+    </Stack>
+  </Stack>
+}
+
+export function MealDialog({ onClose, onSaved }: DialogProps) {
+  const [time, setTime] = useState<LocalTime>(initialTime)
+  const [name, setName] = useState('')
+  const [items, setItems] = useState(() => [emptyItem(0)])
+  const [nextId, setNextId] = useState(1)
+  const [save, state] = useCreateMealMutation()
+  const options = localTimeOptions(time.value, deviceTimeZone)
+  const eatenAt = selectedInstant(time, options)
+  const portions = items.map(mealItem)
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!eatenAt || !portions.every((item) => item !== undefined) || state.isLoading) return
+    const result = await save({ name, eatenAt, items: portions })
+    if ('data' in result) onSaved()
+  }
+
+  return <JournalDialog title="Add meal" onClose={onClose} onSubmit={(event) => void submit(event)}
+    saving={state.isLoading} ready={Boolean(eatenAt && portions.every(Boolean))}
+    error={state.error && ('data' in state.error ? state.error.data.message : 'Could not save your meal.')}
+  >
+    <TextField label="Meal name (optional)" value={name} onChange={(event) => setName(event.target.value)} slotProps={{ htmlInput: { maxLength: 200 } }} />
+    <DateTimeField label="Eaten at" value={time} options={options} onChange={setTime} timeZone={deviceTimeZone} />
+    <Typography variant="caption" color="text.secondary">{deviceTimeZone}</Typography>
+    {items.map((item, index) => <MealItemFields key={item.id} item={item} index={index} removable={items.length > 1}
+      onChange={(updated) => setItems((current) => current.map((entry) => entry.id === item.id ? updated : entry))}
+      onRemove={() => setItems((current) => current.filter((entry) => entry.id !== item.id))}
+    />)}
+    {items.length < 50 && <Button onClick={() => { setItems([...items, emptyItem(nextId)]); setNextId(nextId + 1) }} sx={{ alignSelf: 'flex-start' }}>Add another food</Button>}
+  </JournalDialog>
+}

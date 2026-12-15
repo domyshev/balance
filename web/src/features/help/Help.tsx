@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { Alert, Box, Button, ClickAwayListener, Dialog, DialogContent, DialogTitle, Divider, IconButton, Paper, Popper, Stack, TextField, Tooltip, Typography, useMediaQuery } from '@mui/material'
+import { Alert, Box, Button, ClickAwayListener, Dialog, DialogContent, DialogTitle, Divider, IconButton, List, ListItemButton, ListItemIcon, ListItemText, Paper, Popper, Stack, TextField, Tooltip, Typography, useMediaQuery } from '@mui/material'
 import CloseRounded from '@mui/icons-material/CloseRounded'
+import RestaurantRounded from '@mui/icons-material/RestaurantRounded'
+import HourglassEmptyRounded from '@mui/icons-material/HourglassEmptyRounded'
+import SelfImprovementRounded from '@mui/icons-material/SelfImprovementRounded'
 import ArrowBackRounded from '@mui/icons-material/ArrowBackRounded'
 import { apiRequest } from '../../api/client'
 import sweetIllustration from '../../assets/sweet-comic.png'
@@ -27,11 +30,18 @@ function readDraft(key: string): Draft {
 
 const clamp = (p: Position, size: number): Position => ({ x: Math.max(0, Math.min(p.x, window.innerWidth - size)), y: Math.max(0, Math.min(p.y, window.innerHeight - size)) })
 
-export function Help({ userId, statisticsOpen, onCloseStatistics }: { userId: string; statisticsOpen: boolean; onCloseStatistics: () => void }) {
+export function Help({ userId, statisticsOpen, onCloseStatistics, onAddMeal, onAddFoodPause }: {
+  userId: string
+  statisticsOpen: boolean
+  onCloseStatistics: () => void
+  onAddMeal: () => void
+  onAddFoodPause: () => void
+}) {
   const size = useMediaQuery('(min-width:600px)') ? 46 : 56
   const draftKey = `health:life-situations:${userId}`
   const [position, setPosition] = useState<Position | null>(null)
-  const [open, setOpen] = useState(false)
+  const [panel, setPanel] = useState<'actions' | 'life' | null>(null)
+  const open = panel !== null
   const [draft, setDraft] = useState<Draft>(() => readDraft(draftKey))
   const selected = sweets.find((sweet) => sweet.id === draft.selectedId)
   const { calories } = draft
@@ -56,8 +66,8 @@ export function Help({ userId, statisticsOpen, onCloseStatistics }: { userId: st
   }, [draft, draftKey])
 
   useEffect(() => {
-    if (open) popoverRef.current?.focus()
-  }, [open])
+    if (panel) popoverRef.current?.focus()
+  }, [panel])
 
   useEffect(() => {
     const resize = () => setPosition((p) => p ? clamp(p, size) : null)
@@ -78,29 +88,45 @@ export function Help({ userId, statisticsOpen, onCloseStatistics }: { userId: st
     setSaving(true); setError('')
     try {
       await apiRequest<Note>('/v1/help-notes', { method: 'POST', body: JSON.stringify({ note: `Wanted to eat: ${selected.label}${calories === '' ? '' : ` · ${Number(calories)} kcal`}` }) })
-      setDraft(emptyDraft); setOpen(false)
+      setDraft(emptyDraft); setPanel(null); fabRef.current?.focus()
     } catch { setError('Could not save your note. Please try again.') }
     finally { setSaving(false) }
   }
   return <>
-    <Box component="button" ref={fabRef} type="button" aria-label="Help me. Drag to move" aria-haspopup="dialog" aria-expanded={open} aria-controls={open ? 'life-situations-popover' : undefined} onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); drag.current = { startX: e.clientX, startY: e.clientY, x: e.currentTarget.getBoundingClientRect().left, y: e.currentTarget.getBoundingClientRect().top, moved: false } }}
+    <Box component="button" ref={fabRef} type="button" aria-label="Quick actions. Drag to move" aria-haspopup="dialog" aria-expanded={open} aria-controls={open ? 'quick-actions-popover' : undefined} onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); drag.current = { startX: e.clientX, startY: e.clientY, x: e.currentTarget.getBoundingClientRect().left, y: e.currentTarget.getBoundingClientRect().top, moved: false } }}
       onPointerMove={(e) => { const d = drag.current; if (!d) return; const dx = e.clientX - d.startX; const dy = e.clientY - d.startY; if (Math.hypot(dx, dy) > 5) d.moved = true; if (d.moved) setPosition(clamp({ x: d.x + dx, y: d.y + dy }, size)) }}
       onPointerUp={() => { suppressClick.current = drag.current?.moved ?? false; drag.current = null }} onPointerCancel={() => { drag.current = null }}
-      onClick={() => { if (suppressClick.current) { suppressClick.current = false; return }; if (!saving) { setError(''); setOpen((value) => !value) } }}
+      onClick={() => { if (suppressClick.current) { suppressClick.current = false; return }; if (!saving) { setError(''); setPanel((value) => value ? null : 'actions') } }}
       onKeyDown={(e) => { const offsets: Record<string, Position> = { ArrowLeft: { x: -20, y: 0 }, ArrowRight: { x: 20, y: 0 }, ArrowUp: { x: 0, y: -20 }, ArrowDown: { x: 0, y: 20 } }; const offset = offsets[e.key]; if (offset) { e.preventDefault(); const rect = e.currentTarget.getBoundingClientRect(); setPosition((p) => { return clamp({ x: (p?.x ?? rect.left) + offset.x, y: (p?.y ?? rect.top) + offset.y }, size) }) } }}
-      sx={{ position: 'fixed', ...(position ? { left: position.x, top: position.y } : { right: 16, bottom: 16, '@supports (-webkit-touch-callout: none)': { '@media (max-width: 599.95px)': { 'html:not([data-platform="ios"]) &': { bottom: 0 } } } }), width: size, height: size, display: 'grid', placeItems: 'center', padding: 0, borderRadius: '50%', border: '1px solid rgba(255, 220, 232, 0.52)', background: 'radial-gradient(ellipse at 32% 16%, rgba(255, 229, 238, 0.5), transparent 38%), radial-gradient(circle at 50% 75%, rgba(126, 10, 44, 0.45), transparent 65%), linear-gradient(145deg, rgba(224, 68, 113, 0.62), rgba(118, 8, 41, 0.7))', backdropFilter: 'blur(16px) saturate(150%)', WebkitBackdropFilter: 'blur(16px) saturate(150%)', color: '#fff', zIndex: 1200, boxShadow: '0 7px 18px rgba(0, 0, 0, 0.3), inset 0 2px 3px rgba(255, 255, 255, 0.55), inset 0 -4px 7px rgba(67, 0, 20, 0.35)', cursor: 'grab', touchAction: 'none', '&::before': { content: '""', position: 'absolute', top: '6%', left: '17%', width: '66%', height: '30%', borderRadius: '50%', background: 'linear-gradient(180deg, rgba(255, 255, 255, 0.46), rgba(255, 255, 255, 0))', pointerEvents: 'none' }, '&:active': { cursor: 'grabbing' }, '&:focus-visible': { outline: '2px solid #ffd1e3', outlineOffset: 3 } }}>
-      <svg aria-hidden="true" viewBox="0 0 64 64" style={{ position: 'absolute', inset: 3, width: size - 8, height: size - 8, pointerEvents: 'none' }}>
-        <path transform="translate(1 1)" d="M31 1 C47.6 1 61 14.4 61 31 S47.6 61 31 61 S4 48.9 4 34 S15.4 7 29.5 7 S55 18.4 55 32 S44.9 55 32.5 55 S10 45.4 10 33.5 S19 12 30 12 S50 20.5 50 31 S42.4 50 33 50 S16 42.8 16 34 S22.7 18 31 18 S46 24.3 46 32 S40.2 46 33 46 S20 40.6 20 34 S24.9 22 31 22 S42 26.5 42 32 S38 42 33 42" fill="none" stroke="#ff88b4" strokeWidth="1.5" strokeLinecap="round" opacity="0.8" />
-      </svg>
+      sx={{ position: 'fixed', ...(position ? { left: position.x, top: position.y } : { right: 16, bottom: 16, '@supports (-webkit-touch-callout: none)': { '@media (max-width: 599.95px)': { 'html:not([data-platform="ios"]) &': { bottom: 0 } } } }), width: size, height: size, display: 'grid', placeItems: 'center', p: 0, border: 0, borderRadius: 2, bgcolor: 'transparent', zIndex: 1200, cursor: 'grab', touchAction: 'none', '&:active': { cursor: 'grabbing' }, '&:focus-visible': { outline: '2px solid #a87de8', outlineOffset: 2 }, '&:hover .quick-plus': { filter: 'brightness(1.13) drop-shadow(0 3px 4px rgba(67, 25, 115, .45))' } }}>
+      <Box className="quick-plus" aria-hidden="true" sx={{ width: '76%', height: '76%', display: 'grid', placeItems: 'stretch', filter: 'drop-shadow(0 3px 4px rgba(67, 25, 115, .45))', pointerEvents: 'none' }}>
+        <Box sx={{
+          background: 'linear-gradient(145deg, #f3deff 5%, #ac78ef 34%, #8b50d0 50%, #622d98 76%, #a67bea)',
+          clipPath: 'polygon(40% 0, 60% 0, 65% 5%, 65% 35%, 95% 35%, 100% 40%, 100% 60%, 95% 65%, 65% 65%, 65% 95%, 60% 100%, 40% 100%, 35% 95%, 35% 65%, 5% 65%, 0 60%, 0 40%, 5% 35%, 35% 35%, 35% 5%)',
+        }} />
+      </Box>
     </Box>
     <Popper role="presentation" open={open} anchorEl={fabRef.current} placement="top-end" modifiers={[{ name: 'offset', options: { offset: [0, 12] } }, { name: 'arrow', options: { element: arrow, padding: 12 } }, { name: 'preventOverflow', options: { padding: 8 } }]} sx={{ zIndex: 1300, '&[data-popper-placement^="top"] .help-arrow': { bottom: -7 }, '&[data-popper-placement^="bottom"] .help-arrow': { top: -7 } }}>
-      <ClickAwayListener onClickAway={(event) => { if (!saving && !fabRef.current?.contains(event.target as Node)) setOpen(false) }}>
-        <Paper id="life-situations-popover" ref={popoverRef} role="dialog" aria-labelledby="life-situations-title" tabIndex={-1} elevation={12} onKeyDown={(event) => { if (event.key === 'Escape' && !saving) { event.stopPropagation(); setOpen(false); fabRef.current?.focus() } }} sx={{ position: 'relative', width: 'min(360px, calc(100vw - 16px))', outline: 'none', backgroundImage: 'none', border: '1px solid', borderColor: 'divider' }}>
+      <ClickAwayListener onClickAway={(event) => { if (!saving && !fabRef.current?.contains(event.target as Node)) setPanel(null) }}>
+        <Paper id="quick-actions-popover" ref={popoverRef} role="dialog" aria-labelledby="quick-actions-title" tabIndex={-1} elevation={12} onKeyDown={(event) => { if (event.key === 'Escape' && !saving) { event.stopPropagation(); setPanel(null); fabRef.current?.focus() } }} sx={{ position: 'relative', width: 'min(360px, calc(100vw - 16px))', outline: 'none', backgroundImage: 'none', border: '1px solid', borderColor: 'divider' }}>
           <Box component="span" ref={setArrow} className="help-arrow" aria-hidden="true" sx={{ position: 'absolute', width: 14, height: 14, bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider', transform: 'rotate(45deg)', pointerEvents: 'none' }} />
           <Box sx={{ position: 'relative', borderRadius: 'inherit', bgcolor: 'background.paper', maxHeight: 'min(680px, calc(100dvh - 88px))', overflowY: 'auto' }}>
-            <DialogTitle id="life-situations-title" sx={{ px: 2, py: 1 }}>Life situations</DialogTitle>
+            <DialogTitle sx={{ px: 2, py: 1 }}>
+              {panel === 'life' && <IconButton className="quiet-red-action" aria-label="Back to quick actions" disabled={saving} onClick={() => setPanel('actions')} sx={{ mr: 1 }}><ArrowBackRounded /></IconButton>}
+              <Box component="span" id="quick-actions-title">{panel === 'actions' ? 'Quick actions' : 'Life situations'}</Box>
+            </DialogTitle>
             <Divider />
-            <DialogContent sx={{ p: 2 }}>
+            {panel === 'actions' ? <List component="div" disablePadding>
+              <ListItemButton component="button" type="button" sx={{ width: '100%' }} onClick={() => { fabRef.current?.focus(); setPanel(null); onAddMeal() }}>
+                <ListItemIcon><RestaurantRounded /></ListItemIcon><ListItemText>Add meal</ListItemText>
+              </ListItemButton>
+              <ListItemButton component="button" type="button" sx={{ width: '100%' }} onClick={() => { fabRef.current?.focus(); setPanel(null); onAddFoodPause() }}>
+                <ListItemIcon><HourglassEmptyRounded /></ListItemIcon><ListItemText>Add food pause</ListItemText>
+              </ListItemButton>
+              <ListItemButton component="button" type="button" sx={{ width: '100%' }} onClick={() => setPanel('life')}>
+                <ListItemIcon><SelfImprovementRounded /></ListItemIcon><ListItemText>Life situations</ListItemText>
+              </ListItemButton>
+            </List> : <DialogContent sx={{ p: 2 }}>
               <Stack spacing={2}>
                 {draft.step !== 'intro' && <Box>
                   <Tooltip title="Back" arrow><IconButton className="quiet-red-action" aria-label="Back" disabled={saving} onClick={() => setDraft((value) => ({ ...value, step: value.step === 'confirm' ? 'sweets' : 'intro' }))}><ArrowBackRounded /></IconButton></Tooltip>
@@ -117,7 +143,7 @@ export function Help({ userId, statisticsOpen, onCloseStatistics }: { userId: st
                 </Stack>}
                 {error && <Alert severity="error">{error}</Alert>}
               </Stack>
-            </DialogContent>
+            </DialogContent>}
           </Box>
         </Paper>
       </ClickAwayListener>

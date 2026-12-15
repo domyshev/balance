@@ -12,7 +12,7 @@ type Scope = components['schemas']['APITokenScope']
 
 const permissions: Record<Scope, string> = {
   read: 'Read health data',
-  'journal:write': 'Add, edit and delete meals, foods and weigh-ins',
+  'journal:write': 'Add, edit and delete meals, food pauses, foods and weigh-ins',
   'weigh_ins:ingest': 'Send weigh-ins from Home Assistant',
 }
 

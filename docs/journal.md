@@ -1,6 +1,6 @@
 # Food and weigh-in journal
 
-The Go API stores catalog entries, recipes, meals, and weigh-ins in PostgreSQL.
+The Go API stores catalog entries, recipes, meals, food pauses, and weigh-ins in PostgreSQL.
 Browser routes use the session cookie and require an allowed origin for writes.
 External clients can use [personal API tokens](api-tokens.md).
 See [OpenAPI](openapi.yaml) for request and response schemas.
@@ -59,6 +59,31 @@ Meals and weigh-ins can be filtered with an inclusive `from` and exclusive
 `before` RFC 3339 timestamp. To read a local calendar day, pass the timestamps
 for the start of that day and the next day in the relevant time zone. List
 routes support `limit` and `offset` and return an `items` array.
+
+## Food pauses
+
+Use `POST /v1/food-pauses` to record a completed interval for your account.
+Send both instants in RFC 3339 and include an IANA time zone for display.
+The end must be strictly after the start. The API returns both timestamps
+in UTC and preserves the zone. Supply the offset that applies to each endpoint
+when entering local times across a daylight saving transition.
+
+```bash
+curl --fail-with-body --request POST "${APP_URL}/v1/food-pauses" \
+  --header "Authorization: Bearer ${BALANCE_API_TOKEN}" \
+  --header 'Content-Type: application/json' \
+  --data '{
+    "startedAt": "2026-12-14T20:30:00+01:00",
+    "endedAt": "2026-12-15T08:30:00+01:00",
+    "timeZone": "Europe/Madrid"
+  }'
+```
+
+`GET /v1/food-pauses` lists your intervals by start time, newest first. Use
+`limit`, `offset`, inclusive `from`, and exclusive `before` to page and filter by
+start time. Use `GET`, `PUT`, or `DELETE` on `/v1/food-pauses/{id}` for an
+individual record. Browser sessions and personal API tokens both work. Tokens
+need `read` for reads and `journal:write` for writes.
 
 ## Weigh-ins and Home Assistant
 

@@ -1,5 +1,6 @@
 import { expect, test, type Page, type Route } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
+import type { components } from '../src/api/schema'
 
 const user = { id: 'user-1', email: 'runner@example.com', displayName: 'Runner', role: 'user' }
 
@@ -199,10 +200,10 @@ test('theme choice persists after reload', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Light theme' })).toHaveAttribute('aria-pressed', 'true')
 })
 
-test('activity chips and spiral button work in both themes', async ({ page }, testInfo) => {
+test('activity chips and the quick actions button work in both themes', async ({ page }, testInfo) => {
   await mockBaseApi(page)
   await page.goto('/')
-  const help = page.getByRole('button', { name: 'Help me. Drag to move' })
+  const help = page.getByRole('button', { name: 'Quick actions. Drag to move' })
   const helpSize = testInfo.project.name.includes('mobile') ? '56px' : '46px'
   await expect(help).toHaveCSS('width', helpSize)
   await expect(help).toHaveCSS('height', helpSize)
@@ -226,7 +227,7 @@ test('activity chips and spiral button work in both themes', async ({ page }, te
     expect(results.violations).toEqual([])
     await help.focus()
     await expect(help).toHaveCSS('outline-style', 'solid')
-    await expect(help).not.toHaveCSS('box-shadow', 'none')
+    await expect(help).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
     await page.screenshot({ path: testInfo.outputPath(`${theme.toLowerCase()}-dashboard.png`), animations: 'disabled' })
     expect(await page.evaluate('document.documentElement.scrollWidth <= window.innerWidth')).toBe(true)
   }
@@ -234,10 +235,10 @@ test('activity chips and spiral button work in both themes', async ({ page }, te
   await expect(page.getByRole('dialog')).toBeVisible()
 })
 
-test('help button uses the requested size and stays within the viewport when moved', async ({ page }, testInfo) => {
+test('quick actions button uses the requested size and stays within the viewport when moved', async ({ page }, testInfo) => {
   await mockBaseApi(page)
   await page.goto('/')
-  const button = page.getByRole('button', { name: /help me/i })
+  const button = page.getByRole('button', { name: /^quick actions/i })
   const box = await button.boundingBox()
   expect(box).not.toBeNull()
   const mobile = testInfo.project.name.includes('mobile')
@@ -287,19 +288,22 @@ test('activity icons have no background and follow the selected theme', async ({
   await expect(icon).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
 })
 
-test('help uses a glass button and a colorful square illustration', async ({ page }) => {
+test('quick actions use a transparent plus and retain the Life situations illustration', async ({ page }) => {
   await mockBaseApi(page)
   await page.goto('/')
-  const fab = page.getByRole('button', { name: /help me/i })
-  await expect(fab).toHaveCSS('backdrop-filter', /blur\(16px\)/)
+  const fab = page.getByRole('button', { name: /^quick actions/i })
+  await expect(fab).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+  await expect(fab.locator('.quick-plus')).toBeVisible()
   await fab.click()
-  const popover = page.getByRole('dialog', { name: 'Life situations' })
+  const popover = page.locator('#quick-actions-popover')
   await expect(popover).toBeVisible()
   const fabBox = await fab.boundingBox()
   const popoverBox = await popover.boundingBox()
   const arrowBox = await popover.locator('.help-arrow').boundingBox()
   expect(popoverBox!.y + popoverBox!.height).toBeLessThan(fabBox!.y)
   expect(Math.abs(arrowBox!.x + arrowBox!.width / 2 - (fabBox!.x + fabBox!.width / 2))).toBeLessThan(2)
+  await expect(popover.getByRole('button')).toHaveText(['Add meal', 'Add food pause', 'Life situations'])
+  await popover.getByRole('button', { name: 'Life situations' }).click()
   const picture = page.getByRole('button', { name: 'I want to eat something sweet' })
   const box = await picture.boundingBox()
   expect(box?.width).toBe(box?.height)
@@ -350,8 +354,9 @@ test('Life situations restores an unfinished choice within the tab', async ({ pa
     } else await fulfill(route, { items: [] })
   })
   await page.goto('/')
-  const fab = page.getByRole('button', { name: /help me/i })
+  const fab = page.getByRole('button', { name: /^quick actions/i })
   await fab.click()
+  await page.getByRole('button', { name: 'Life situations' }).click()
   const intro = page.getByRole('button', { name: 'I want to eat something sweet' })
   await expect(intro).toHaveCSS('border-radius', '0px')
   await expect(intro).toHaveCSS('border-width', '0px')
@@ -367,11 +372,13 @@ test('Life situations restores an unfinished choice within the tab', async ({ pa
   await fab.click()
   await expect(page.getByRole('dialog', { name: 'Life situations' })).toHaveCount(0)
   await page.reload()
-  await page.getByRole('button', { name: /help me/i }).click()
+  await page.getByRole('button', { name: /^quick actions/i }).click()
+  await page.getByRole('button', { name: 'Life situations' }).click()
   await expect(page.getByLabel('Calories (optional)')).toHaveValue('42')
   await page.getByRole('button', { name: 'Save' }).click()
   await expect.poll(() => savedNote).toBe('Wanted to eat: Candy · 42 kcal')
-  await page.getByRole('button', { name: /help me/i }).click()
+  await page.getByRole('button', { name: /^quick actions/i }).click()
+  await page.getByRole('button', { name: 'Life situations' }).click()
   await expect(page.getByRole('button', { name: 'I want to eat something sweet' })).toBeVisible()
 })
 
@@ -379,7 +386,8 @@ test('touch shows image tooltips until the finger is lifted', async ({ page }, t
   test.skip(!testInfo.project.name.includes('mobile'), 'touch-specific flow')
   await mockBaseApi(page)
   await page.goto('/')
-  await page.getByRole('button', { name: /help me/i }).tap()
+  await page.getByRole('button', { name: /^quick actions/i }).tap()
+  await page.getByRole('button', { name: 'Life situations' }).tap()
   const touch = await page.context().newCDPSession(page)
   async function hold(locator: ReturnType<typeof page.getByRole>) {
     const box = await locator.boundingBox()
@@ -398,4 +406,80 @@ test('touch shows image tooltips until the finger is lifted', async ({ page }, t
   await expect(page.getByLabel('Calories (optional)')).toHaveCount(0)
   await release()
   await expect(page.getByLabel('Calories (optional)')).toBeVisible()
+})
+
+test('records a meal and a food pause, then opens the food catalog', async ({ page }) => {
+  await mockBaseApi(page)
+  const tomato = { id: 'tomato', name: 'Tomato', owned: true, shared: false, energy: { amount: 100, unit: 'g', kcal: 18 } }
+  await page.route('**/v1/food-catalog?**', (route) => fulfill(route, { items: [tomato] }))
+  let meal: Record<string, unknown> | undefined
+  await page.route(/\/v1\/meals(?:\?|$)/, async (route) => {
+    if (route.request().method() === 'POST') {
+      const input = route.request().postDataJSON() as components['schemas']['MealInput']
+      expect(input.items).toEqual([
+        { quantity: { amount: 1, unit: 'serving' }, food: { name: 'Toast', energy: { amount: 1, unit: 'serving', kcal: 80 } } },
+        { quantity: { amount: 50, unit: 'g' }, catalogItemId: tomato.id },
+      ])
+      meal = { id: 'meal', ...input, calories: { knownKcal: 89, complete: true }, items: [
+        { ...input.items[0], calories: { knownKcal: 80, complete: true } },
+        { ...input.items[1], food: tomato, calories: { knownKcal: 9, complete: true } },
+      ] }
+      await fulfill(route, meal, 201)
+    } else await fulfill(route, { items: meal ? [meal] : [] })
+  })
+  let pause: components['schemas']['FoodPause'] | undefined
+  await page.route(/\/v1\/food-pauses(?:\?|$)/, async (route) => {
+    if (route.request().method() === 'POST') {
+      const input = route.request().postDataJSON() as components['schemas']['FoodPauseInput']
+      expect(input).toEqual({
+        startedAt: '2026-10-25T00:30:00.000Z',
+        endedAt: '2026-10-25T01:30:00.000Z',
+        timeZone: 'Europe/Madrid',
+      })
+      pause = { id: 'pause', ...input }
+      await fulfill(route, pause, 201)
+    } else await fulfill(route, { items: pause ? [pause] : [] })
+  })
+
+  await page.goto('/')
+  const quickActions = page.getByRole('button', { name: /^quick actions/i })
+  await quickActions.click()
+  await page.getByRole('button', { name: 'Add meal' }).click()
+  const mealDialog = page.getByRole('dialog', { name: 'Add meal' })
+  await mealDialog.getByLabel('Meal name (optional)').fill('Breakfast')
+  await mealDialog.getByLabel('Food name').fill('Toast')
+  await mealDialog.getByLabel('Calories for this amount (kcal)').fill('80')
+  await mealDialog.getByRole('button', { name: 'Add another food' }).click()
+  const secondFood = mealDialog.getByRole('group', { name: 'Food item 2' })
+  await secondFood.getByRole('combobox', { name: 'Source' }).click()
+  await page.getByRole('option', { name: 'Food catalog' }).click()
+  await secondFood.getByRole('combobox', { name: 'Choose a catalog item' }).fill('Tom')
+  await page.getByRole('option', { name: 'Tomato' }).click()
+  await secondFood.getByLabel('Amount').fill('50')
+  await mealDialog.getByRole('button', { name: 'Save' }).click()
+  await expect(page.getByRole('heading', { name: 'Breakfast' })).toBeVisible()
+  await expect(page.getByText('89 kcal', { exact: true })).toBeVisible()
+
+  await quickActions.click()
+  await page.getByRole('button', { name: 'Add food pause' }).click()
+  const pauseDialog = page.getByRole('dialog', { name: 'Add food pause' })
+  await pauseDialog.getByRole('combobox', { name: 'Time zone' }).fill('Madrid')
+  await page.getByRole('option', { name: 'Europe/Madrid' }).click()
+  await pauseDialog.getByLabel(/^Started at(?! offset)/).fill('2026-03-29T02:30')
+  await expect(pauseDialog.getByText('This time does not exist in the selected time zone.')).toBeVisible()
+  await pauseDialog.getByLabel(/^Started at(?! offset)/).fill('2026-10-25T02:30')
+  await pauseDialog.getByLabel(/^Ended at(?! offset)/).fill('2026-10-25T02:30')
+  await expect(pauseDialog.getByRole('button', { name: 'Save' })).toBeDisabled()
+  await pauseDialog.getByRole('combobox', { name: 'Started at offset' }).click()
+  await page.getByRole('option', { name: /GMT\+2/ }).click()
+  await pauseDialog.getByRole('combobox', { name: 'Ended at offset' }).click()
+  await page.getByRole('option', { name: /GMT\+1/ }).click()
+  await pauseDialog.getByRole('button', { name: 'Save' }).click()
+  await expect(page.getByRole('heading', { name: '1 h', exact: true })).toBeVisible()
+  await expect(page.getByText('Europe/Madrid')).toBeVisible()
+
+  await page.getByRole('button', { name: 'Food pauses' }).click()
+  await page.getByRole('menuitem', { name: 'Food catalog' }).click()
+  await expect(page.getByRole('heading', { name: 'Tomato' })).toBeVisible()
+  await expect(page.getByText('18 kcal per 100 g')).toBeVisible()
 })

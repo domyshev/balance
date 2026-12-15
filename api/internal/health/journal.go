@@ -150,6 +150,10 @@ type JournalRepository interface {
 	GetMeal(context.Context, string, string) (Meal, error)
 	SaveMeal(context.Context, string, string, MealInput) (Meal, error)
 	DeleteMeal(context.Context, string, string) error
+	ListFoodPauses(context.Context, string, JournalRange) ([]FoodPause, error)
+	GetFoodPause(context.Context, string, string) (FoodPause, error)
+	SaveFoodPause(context.Context, string, string, FoodPauseInput) (FoodPause, error)
+	DeleteFoodPause(context.Context, string, string) error
 	ListWeighIns(context.Context, string, JournalRange) ([]WeighIn, error)
 	GetWeighIn(context.Context, string, string) (WeighIn, error)
 	CreateWeighIn(context.Context, string, WeighInInput) (WeighIn, bool, error)
