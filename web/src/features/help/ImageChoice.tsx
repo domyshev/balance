@@ -16,7 +16,7 @@ export function ImageChoice({ label, src, onChoose, large = false }: { label: st
       onContextMenu={(event) => { if (lastPointer.current === 'touch') event.preventDefault() }}
       onClick={() => { setShowTooltip(false); onChoose() }}
       sx={{ display: 'block', width: large ? { xs: 144, sm: 176 } : '100%', aspectRatio: '1', p: 0, border: 0, borderRadius: 0, background: 'transparent', cursor: 'pointer', touchAction: 'manipulation', userSelect: 'none', WebkitTouchCallout: 'none', '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: 3 } }}>
-      <Box component="img" src={src} alt="" draggable={false} sx={{ display: 'block', width: '100%', height: '100%', objectFit: 'cover', filter: 'none' }} />
+      <Box component="img" src={src} alt="" draggable={false} sx={{ display: 'block', width: '100%', height: '100%', objectFit: 'cover' }} />
     </Box>
   </Tooltip>
 }

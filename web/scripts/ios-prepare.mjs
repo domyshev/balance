@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process'
 import { writeFileSync } from 'node:fs'
 
 const development = process.argv.includes('--development')
-const base = process.env.VITE_NATIVE_API_URL || (development ? 'http://127.0.0.1:8080' : 'https://health.domyshev.com')
+const base = process.env.VITE_NATIVE_API_URL || (development ? 'http://127.0.0.1:8080' : 'https://balance.domyshev.com')
 function parseOrigin(value) {
   const url = new URL(value)
   const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
@@ -15,7 +15,7 @@ function parseOrigin(value) {
 const apiURL = parseOrigin(base)
 const mode = development ? 'native-development' : 'production'
 const env = { ...process.env, VITE_NATIVE_API_URL: apiURL,
-  VITE_NATIVE_REQUEST_ORIGIN: parseOrigin(process.env.VITE_NATIVE_REQUEST_ORIGIN || (development ? 'http://127.0.0.1:5173' : apiURL)) }
+  VITE_NATIVE_REQUEST_ORIGIN: parseOrigin(process.env.VITE_NATIVE_REQUEST_ORIGIN || (development ? 'http://127.0.0.1:5000' : apiURL)) }
 function run(command, args) {
   const result = spawnSync(command, args, { stdio: 'inherit', env })
   if (result.status !== 0) process.exit(result.status ?? 1)

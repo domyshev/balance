@@ -251,19 +251,20 @@ test('quick actions button uses the requested size and stays within the viewport
   expect(moved!.x + moved!.width).toBeLessThanOrEqual(page.viewportSize()!.width)
 })
 
-test('breadcrumb shows a non-interactive home icon and the current page', async ({ page }, testInfo) => {
+test('section picker opens the catalog from the current page title', async ({ page }, testInfo) => {
   await mockBaseApi(page)
+  await page.route('**/v1/food-catalog?**', (route) => fulfill(route, { items: [] }))
   if (testInfo.project.name.includes('mobile')) await page.setViewportSize({ width: 320, height: 700 })
   await page.goto('/')
-  const breadcrumb = page.getByRole('navigation', { name: 'Breadcrumb' })
-  const home = breadcrumb.getByRole('img', { name: 'Home' })
-  await expect(home).toBeVisible()
-  await expect(breadcrumb.getByRole('link', { name: 'Home' })).toHaveCount(0)
-  await expect(breadcrumb.getByRole('heading', { name: 'Activities' })).toHaveAttribute('aria-current', 'page')
-  await expect(breadcrumb).toHaveCSS('font-size', '16px')
-  await home.click()
-  await expect(page).toHaveURL('/')
-  await expect(page.getByRole('heading', { name: 'Activities', exact: true })).toBeVisible()
+  const navigation = page.getByRole('navigation', { name: 'App sections' })
+  await expect(navigation.getByRole('img')).toHaveCount(0)
+  await expect(navigation.getByText('»', { exact: true })).toHaveCount(0)
+  await expect(navigation.getByRole('heading', { name: 'Activities' })).toHaveAttribute('aria-current', 'page')
+  await expect(navigation).toHaveCSS('font-size', '16px')
+  await navigation.getByRole('button', { name: 'Activities' }).click()
+  await page.getByRole('menuitem', { name: 'Food catalog' }).click()
+  await expect(page).toHaveURL('/food-catalog')
+  await expect(navigation.getByRole('heading', { name: 'Food catalog' })).toHaveAttribute('aria-current', 'page')
 })
 
 test('activity icons have no background and follow the selected theme', async ({ page }) => {
@@ -606,10 +607,10 @@ test('filters the food catalog and attaches a photo to a product', async ({ page
     buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP438AAAAQBAYDFKhhdAAAAAElFTkSuQmCC', 'base64'),
   }
   await page.getByLabel('Add photo to My apple').setInputFiles([photo, { ...photo, name: 'second.png' }])
-  await expect(page.getByRole('button', { name: 'View photo 1 of My apple' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'View photo 1 of My apple' }).getByRole('img')).toHaveCSS('filter', 'none')
   await page.getByRole('button', { name: 'View photo 2 of My apple' }).click()
   await expect(page.getByRole('dialog')).toBeVisible()
-  await expect(page.getByRole('dialog').getByRole('img', { name: 'My apple' })).toBeVisible()
+  await expect(page.getByRole('dialog').getByRole('img', { name: 'My apple' })).toHaveCSS('filter', 'none')
 })
 
 test('starts a food pause without an end and finishes it later', async ({ page }) => {

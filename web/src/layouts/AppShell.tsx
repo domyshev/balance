@@ -14,7 +14,6 @@ import BrightnessAutoRounded from '@mui/icons-material/BrightnessAutoRounded'
 import SyncRounded from '@mui/icons-material/SyncRounded'
 import QueryStatsRounded from '@mui/icons-material/QueryStatsRounded'
 import ExpandMoreRounded from '@mui/icons-material/ExpandMoreRounded'
-import FavoriteBorderRounded from '@mui/icons-material/FavoriteBorderRounded'
 import { Help } from '../features/help/Help'
 import {
   Alert,
@@ -59,6 +58,7 @@ import { resetUiState } from '../store'
 import { version } from '../../package.json'
 import { useThemeMode } from '../ThemeMode'
 import { HealthLogo } from '../components/HealthLogo'
+import { DevServerLabel } from '../components/DevServerLabel'
 import { appName } from '../appName'
 
 const sections = [
@@ -206,14 +206,13 @@ export function AppShell({ user, onLoggedOut }: AppShellProps) {
   return (
     <Box sx={{ minHeight: '100dvh' }}>
       <AppBar color="transparent" elevation={0} position="sticky" sx={{ backdropFilter: 'blur(18px)', borderBottom: '1px solid', borderColor: 'divider' }}>
+        <DevServerLabel />
         <Toolbar sx={{ gap: { xs: 0, sm: 1.25 }, px: { xs: 1, sm: 3 }, position: 'relative', '& .header-action': { color: 'text.secondary', p: { xs: 0.25, sm: 1 }, '& svg': { fontSize: 20 } } }}>
           <Stack direction="row" spacing={1} sx={{ flexGrow: { xs: 0, sm: 1 }, alignItems: 'center', flexShrink: 0 }}>
             <HealthLogo />
             <Typography sx={{ display: { xs: 'none', sm: 'block' }, fontWeight: 850, letterSpacing: '-0.03em' }} variant="h6">{appName}</Typography>
           </Stack>
-          <Box component="nav" aria-label="Breadcrumb" sx={{ position: { xs: 'static', sm: 'absolute' }, left: '50%', transform: { sm: 'translateX(-50%)' }, flex: { xs: 1, sm: 'initial' }, minWidth: 0, display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 0.5, fontSize: '1rem', fontWeight: 760, letterSpacing: '-0.04em', whiteSpace: 'nowrap' }}>
-            <FavoriteBorderRounded titleAccess="Home" sx={{ fontSize: 'calc(1em + 8px)', color: 'primary.main', '@keyframes heart-pulse': { '0%, 9%, 18%, 33%, 42%, 51%, 66%, 75%, 84%, 93%, 100%': { transform: 'scale(1)' }, '4%, 13%, 22%, 37%, 46%, 55%, 70%, 79%, 88%, 97%': { transform: 'scale(1.22)' } }, '&:hover': { animation: 'heart-pulse 2.8s ease-in-out infinite' }, '@media (prefers-reduced-motion: reduce)': { '&:hover': { animation: 'none' } } }} />
-            <Box component="span" aria-hidden="true">»</Box>
+          <Box component="nav" aria-label="App sections" sx={{ position: { xs: 'static', sm: 'absolute' }, left: '50%', transform: { sm: 'translateX(-50%)' }, flex: { xs: 1, sm: 'initial' }, minWidth: 0, display: 'flex', justifyContent: 'center', alignItems: 'center', fontSize: '1rem', fontWeight: 760, letterSpacing: '-0.04em', whiteSpace: 'nowrap' }}>
             <Typography component={activityDetails ? 'div' : 'h1'} aria-current={activityDetails ? undefined : 'page'} sx={{ font: 'inherit', letterSpacing: 'inherit', minWidth: 0 }}>
               <Box component="button" type="button" id="section-picker" aria-haspopup="menu" aria-expanded={Boolean(sectionsAnchor)}
                 aria-controls={sectionsAnchor ? 'section-menu' : undefined} onClick={(event) => setSectionsAnchor(event.currentTarget)}
@@ -291,7 +290,7 @@ export function AppShell({ user, onLoggedOut }: AppShellProps) {
             <Typography color="text.secondary">Your activities and health data in one place.</Typography>
             <Typography>Version: {version}{deployedAt && ` (${formatDateTime(new Date(deployedAt))})`}</Typography>
             <Typography>Author: <Link href="https://github.com/domyshev" target="_blank" rel="noopener noreferrer">domyshev</Link></Typography>
-            <Typography>Source code: <Link href="https://github.com/domyshev/health" target="_blank" rel="noopener noreferrer">github.com/domyshev/health</Link></Typography>
+            <Typography>Source code: <Link href="https://github.com/domyshev/balance" target="_blank" rel="noopener noreferrer">github.com/domyshev/balance</Link></Typography>
           </Stack>
         </DialogContent>
       </Dialog>

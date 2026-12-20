@@ -22,7 +22,7 @@ npm run ios:build
 npm run ios:run
 ```
 
-The default API is `https://health.domyshev.com`. To use another deployed API:
+The default API is `https://balance.domyshev.com`. To use another deployed API:
 
 ```sh
 VITE_NATIVE_API_URL=https://your-api.example npm run ios:prepare
@@ -54,7 +54,7 @@ Then prepare a simulator build:
 
 ```sh
 VITE_NATIVE_API_URL=http://127.0.0.1:8080 \
-VITE_NATIVE_REQUEST_ORIGIN=http://127.0.0.1:5173 \
+VITE_NATIVE_REQUEST_ORIGIN=http://127.0.0.1:5000 \
 npm run ios:prepare -- --development
 npm run ios:build
 npm run ios:run

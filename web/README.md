@@ -10,10 +10,28 @@ Prerequisites: Node.js 20.19 or newer and npm.
 cd web
 npm ci
 npm run generate:api
-npm run dev
 ```
 
-Vite proxies `/v1` and `/health` to `http://127.0.0.1:8080` in development. Run the Go API separately.
+Use these commands from `web/`. Open the frontend on `http://127.0.0.1` at the assigned port.
+
+| Role | Frontend port | Production API | Mock frontend | Mock API command and port |
+| --- | ---: | --- | --- | --- |
+| Human | 5000 | `yarn dev` | `yarn dev:mock` | `yarn mock` on 5005 |
+| Agent | 5010 | `yarn dev:agent` | `yarn dev:mock:agent` | `yarn mock:agent` on 5015 |
+
+Start the mock API in a separate terminal before opening the mock frontend.
+Enter any valid email, such as `demo@example.test`, and select **Sign in**.
+The email-only route is available through the local mock frontend. The production
+API still requires a one-time email code. The mock uses one shared synthetic
+dataset and clears its changes on restart. It supports the dashboard, journal, weigh-ins,
+catalog, photo attachments and help notes. Garmin and token issuance require
+the real API.
+
+Production API mode forwards requests to `https://balance.domyshev.com`,
+including actions that modify account data. The header shows the selected API.
+For local Go API development, use `yarn dev:local-api` and start the API
+separately on `127.0.0.1:8080`. On Macs where AirPlay Receiver uses port 5000,
+free that port in System Settings before starting the human frontend.
 
 ## Verification
 
@@ -24,7 +42,8 @@ npm run test:e2e
 npm run build
 ```
 
-Playwright uses mocked API responses. It does not contact Garmin or Resend. On a new Linux environment, install the browser and system dependencies once:
+Playwright runs a separate Vite instance on port 4173 and intercepts API
+requests in the browser. On a new Linux environment, install the browser and system dependencies once:
 
 ```bash
 npx playwright install --with-deps chromium

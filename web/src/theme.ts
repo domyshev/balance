@@ -26,7 +26,6 @@ return createTheme({
     button: { textTransform: 'none', fontWeight: 700 },
   },
   components: {
-    MuiCssBaseline: { styleOverrides: { img: { filter: 'grayscale(100%)' } } },
     MuiButton: {
       defaultProps: { disableElevation: true },
       styleOverrides: { root: { minHeight: 44, '&.quiet-red-action': quietRedAction } },
