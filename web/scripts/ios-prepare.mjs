@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process'
 import { writeFileSync } from 'node:fs'
 
 const development = process.argv.includes('--development')
-const base = process.env.VITE_NATIVE_API_URL || (development ? 'http://127.0.0.1:8080' : 'https://health.domyshev.com')
+const base = process.env.VITE_NATIVE_API_URL || (development ? 'http://127.0.0.1:8080' : 'https://balance.domyshev.com')
 function parseOrigin(value) {
   const url = new URL(value)
   const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
