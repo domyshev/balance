@@ -1,10 +1,16 @@
 {
   "name": "health-hub-web",
   "private": true,
-  "version": "0.1.22",
+  "version": "0.1.23",
   "type": "module",
   "scripts": {
-    "dev": "vite",
+    "dev": "vite --mode dev-prod --port 5000",
+    "dev:agent": "vite --mode dev-prod --port 5010",
+    "dev:mock": "vite --mode dev-mock --port 5000",
+    "dev:mock:agent": "vite --mode dev-mock-agent --port 5010",
+    "mock": "node scripts/mock-server.mjs 5005",
+    "mock:agent": "node scripts/mock-server.mjs 5015",
+    "dev:local-api": "vite",
     "build": "tsc -b && vite build",
     "lint": "eslint .",
     "test": "vitest run",

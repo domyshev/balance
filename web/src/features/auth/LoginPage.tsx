@@ -6,7 +6,9 @@ import ArrowForwardRounded from '@mui/icons-material/ArrowForwardRounded'
 import { Alert, Box, Button, Card, CardContent, CircularProgress, Stack, TextField, Typography } from '@mui/material'
 
 import { healthApi, useRequestCodeMutation, useVerifyCodeMutation } from '../../api/healthApi'
+import { apiRequest } from '../../api/client'
 import { appName } from '../../appName'
+import { DevServerLabel } from '../../components/DevServerLabel'
 import type { AppDispatch } from '../../store'
 
 function requestErrorMessage(error: unknown) {
@@ -19,7 +21,10 @@ function requestErrorMessage(error: unknown) {
 
 export function LoginPage() {
   const dispatch = useDispatch<AppDispatch>()
+  const mockMode = import.meta.env.DEV && (import.meta.env.MODE === 'dev-mock' || import.meta.env.MODE === 'dev-mock-agent')
   const [email, setEmail] = useState('')
+  const [mockPending, setMockPending] = useState(false)
+  const [mockError, setMockError] = useState(false)
   const [code, setCode] = useState('')
   const [cooldown, setCooldown] = useState(0)
   const [step, setStep] = useState<'email' | 'code'>('email')
@@ -44,6 +49,25 @@ export function LoginPage() {
 
   async function submitEmail(event: FormEvent) {
     event.preventDefault()
+    if (mockMode) {
+      if (mockPending) return
+      setMockPending(true)
+      setMockError(false)
+      try {
+        await apiRequest<void>('/__mock/login', {
+          method: 'POST',
+          body: JSON.stringify({ email: email.trim() }),
+          redirect: 'error',
+        })
+        dispatch(healthApi.util.invalidateTags(['Session']))
+      } catch {
+        setMockError(true)
+      } finally {
+        setMockPending(false)
+      }
+      return
+    }
+
     try {
       await requestCode({ email }).unwrap()
       setCooldown(30)
@@ -85,6 +109,7 @@ export function LoginPage() {
   )
   return (
     <Box component="main" sx={{ minHeight: '100dvh', display: 'grid', placeItems: 'center', p: 2 }}>
+      <Box sx={{ position: 'absolute', top: 0, insetInline: 0 }}><DevServerLabel /></Box>
       <Card sx={{ width: 'min(100%, 440px)', borderRadius: 5, overflow: 'hidden' }}>
         <Box sx={{ height: 6, bgcolor: 'primary.main' }} />
         <CardContent sx={{ p: { xs: 3, sm: 5 } }}>
@@ -95,7 +120,7 @@ export function LoginPage() {
               </Typography>
               <Typography component="h1" variant="h2">Your training, privately organized.</Typography>
               <Typography color="text.secondary" sx={{ mt: 1 }}>
-                Sign in with the one-time code sent to your email.
+                {mockMode ? 'Enter an email to open the local demo.' : 'Sign in with the one-time code sent to your email.'}
               </Typography>
             </Box>
 
@@ -111,8 +136,11 @@ export function LoginPage() {
                     value={email}
                   />
                   {requestState.isError && <Alert severity="error">{requestErrorMessage(requestState.error)}</Alert>}
-                  <Button endIcon={<ArrowForwardRounded />} type="submit" variant="contained">
-                    {requestState.isLoading ? <CircularProgress color="inherit" size={22} /> : 'Send code'}
+                  {mockMode && mockError && <Alert severity="error">Could not sign in to the local demo. Check that the mock server is running.</Alert>}
+                  <Button disabled={mockPending} endIcon={<ArrowForwardRounded />} type="submit" variant="contained">
+                    {requestState.isLoading || mockPending
+                      ? <CircularProgress color="inherit" size={22} />
+                      : mockMode ? 'Sign in' : 'Send code'}
                   </Button>
                 </Stack>
               </Box>

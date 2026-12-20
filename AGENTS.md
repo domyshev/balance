@@ -39,6 +39,15 @@ its version.
 Keep `web/package.json` and `web/package-lock.json` in sync; the interface displays
 the version from `web/package.json`.
 
+## Local web development
+
+Reserve ports 5000 (frontend) and 5005 (mock API) for the human operator.
+Agents use the frontend on port 5010 and the mock API on port 5015.
+Use `yarn mock:agent` with `yarn dev:mock:agent` for local work with test data.
+`yarn dev:agent` connects to the deployed production API. Playwright has its
+own Vite instance on port 4173. See [web development](web/README.md#development)
+for all commands.
+
 ## Production deployment
 
 The root Dockerfile packages the dashboard, Go API, and migration executable.
