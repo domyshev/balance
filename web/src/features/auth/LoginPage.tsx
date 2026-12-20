@@ -1,5 +1,5 @@
 import { Capacitor } from '@capacitor/core'
-import { signIn, supportsSSO } from '@domyshev/auth'
+import { signIn, startAutomaticSignIn, supportsSSO } from '@domyshev/auth'
 import { useEffect, useState, type FormEvent } from 'react'
 import { useDispatch } from 'react-redux'
 import ArrowForwardRounded from '@mui/icons-material/ArrowForwardRounded'
@@ -25,6 +25,16 @@ export function LoginPage() {
   const [step, setStep] = useState<'email' | 'code'>('email')
   const [requestCode, requestState] = useRequestCodeMutation()
   const [verifyCode, verifyState] = useVerifyCodeMutation()
+  const browserSSO = !Capacitor.isNativePlatform() && supportsSSO()
+  const [showRetry, setShowRetry] = useState(false)
+
+  useEffect(() => {
+    if (!browserSSO) return
+    const timer = window.setTimeout(() => {
+      if (!startAutomaticSignIn()) setShowRetry(true)
+    }, 0)
+    return () => window.clearTimeout(timer)
+  }, [browserSSO])
 
   useEffect(() => {
     if (cooldown <= 0) return
@@ -63,13 +73,13 @@ export function LoginPage() {
     }
   }
 
-  if (!Capacitor.isNativePlatform() && supportsSSO()) return (
+  if (browserSSO) return (
     <Box component="main" sx={{ minHeight: '100dvh', display: 'grid', placeItems: 'center', p: 2 }}>
       <Card sx={{ width: 'min(100%, 440px)', borderRadius: 5 }}><CardContent><Stack spacing={3}>
-        <Typography color="primary" variant="overline">{appName}</Typography>
-        <Typography component="h1" variant="h2">Your training, privately organized.</Typography>
-        <Typography>Sign in with your Domyshev account.</Typography>
-        <Button variant="contained" onClick={() => signIn()}>Continue with email</Button>
+        {showRetry ? <>
+          <Typography>Sign in with your Domyshev account.</Typography>
+          <Button variant="contained" onClick={() => signIn()}>Continue with email</Button>
+        </> : <CircularProgress aria-label="Signing in" sx={{ alignSelf: 'center' }} />}
       </Stack></CardContent></Card>
     </Box>
   )

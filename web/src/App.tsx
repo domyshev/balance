@@ -1,3 +1,6 @@
+import { useEffect } from 'react'
+import { Capacitor } from '@capacitor/core'
+import { clearAutomaticSignIn, supportsSSO } from '@domyshev/auth'
 import { Alert, Box, Button, CircularProgress } from '@mui/material'
 import { Navigate, useLocation } from 'react-router-dom'
 
@@ -9,6 +12,11 @@ import { AppShell } from './layouts/AppShell'
 export function App() {
   const { data: user, error, isLoading, refetch } = useGetMeQuery()
   const location = useLocation()
+  const browserSSO = !Capacitor.isNativePlatform() && supportsSSO()
+
+  useEffect(() => {
+    if (user && browserSSO) clearAutomaticSignIn()
+  }, [user, browserSSO])
 
   if (isLoading) {
     return (
@@ -33,5 +41,6 @@ export function App() {
     )
   }
 
+  if (browserSSO) return <LoginPage />
   return <>{location.pathname !== '/login' && <Navigate replace to="/login" />}<LoginPage /></>
 }
