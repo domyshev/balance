@@ -1,7 +1,7 @@
 {
   "name": "health-hub-web",
   "private": true,
-  "version": "0.1.19",
+  "version": "0.1.20",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -24,6 +24,7 @@
     "@capacitor/ios": "8.6.0",
     "@capacitor/keyboard": "8.0.6",
     "@capacitor/status-bar": "8.0.4",
+    "@domyshev/auth": "file:npm-vendor/domyshev-auth-0.1.0.tgz",
     "@emotion/react": "11.14.0",
     "@emotion/styled": "11.14.1",
     "@mui/icons-material": "9.4.0",

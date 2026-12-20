@@ -257,6 +257,22 @@ func (s *Store) CreateSession(ctx context.Context, issue auth.SessionIssue) (aut
 	return user, nil
 }
 
+// SSOUser maps a centrally verified email to the existing application account.
+func (s *Store) SSOUser(ctx context.Context, email string) (auth.User, error) {
+	var user auth.User
+	err := s.pool.QueryRow(ctx, `SELECT id,email::text,COALESCE(display_name,''),role,status FROM users WHERE email=$1`, email).Scan(&user.ID, &user.Email, &user.DisplayName, &user.Role, &user.Status)
+	if errors.Is(err, pgx.ErrNoRows) {
+		err = s.pool.QueryRow(ctx, `INSERT INTO users(email,last_login_at) VALUES($1,now()) ON CONFLICT(email) DO UPDATE SET last_login_at=EXCLUDED.last_login_at RETURNING id,email::text,COALESCE(display_name,''),role,status`, email).Scan(&user.ID, &user.Email, &user.DisplayName, &user.Role, &user.Status)
+	}
+	if err != nil {
+		return auth.User{}, err
+	}
+	if user.Status != "active" {
+		return auth.User{}, auth.ErrUnauthenticated
+	}
+	return user, nil
+}
+
 func (s *Store) SessionUser(ctx context.Context, tokenHash []byte, now time.Time) (auth.User, error) {
 	var user auth.User
 	err := s.pool.QueryRow(ctx, `

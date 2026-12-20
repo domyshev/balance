@@ -1,3 +1,5 @@
+import { Capacitor } from '@capacitor/core'
+import { signIn, supportsSSO } from '@domyshev/auth'
 import { useEffect, useState, type FormEvent } from 'react'
 import { useDispatch } from 'react-redux'
 import ArrowForwardRounded from '@mui/icons-material/ArrowForwardRounded'
@@ -61,6 +63,16 @@ export function LoginPage() {
     }
   }
 
+  if (!Capacitor.isNativePlatform() && supportsSSO()) return (
+    <Box component="main" sx={{ minHeight: '100dvh', display: 'grid', placeItems: 'center', p: 2 }}>
+      <Card sx={{ width: 'min(100%, 440px)', borderRadius: 5 }}><CardContent><Stack spacing={3}>
+        <Typography color="primary" variant="overline">{appName}</Typography>
+        <Typography component="h1" variant="h2">Your training, privately organized.</Typography>
+        <Typography>Sign in with your Domyshev account.</Typography>
+        <Button variant="contained" onClick={() => signIn()}>Continue with email</Button>
+      </Stack></CardContent></Card>
+    </Box>
+  )
   return (
     <Box component="main" sx={{ minHeight: '100dvh', display: 'grid', placeItems: 'center', p: 2 }}>
       <Card sx={{ width: 'min(100%, 440px)', borderRadius: 5, overflow: 'hidden' }}>

@@ -16,6 +16,7 @@ import (
 	"github.com/domyshev-labs/health-hub/api/internal/httpapi"
 	"github.com/domyshev-labs/health-hub/api/internal/importer"
 	"github.com/domyshev-labs/health-hub/api/internal/postgres"
+	"github.com/domyshev-labs/health-hub/api/internal/sso"
 )
 
 func main() {
@@ -41,7 +42,7 @@ func main() {
 	} else {
 		sender = emailadapter.NewDevelopmentSender(logger)
 	}
-	authService := auth.NewService(auth.ServiceConfig{
+	var authService httpapi.AuthService = auth.NewService(auth.ServiceConfig{
 		Repository:           store,
 		Sender:               sender,
 		Secret:               cfg.AuthSecret,
@@ -50,6 +51,16 @@ func main() {
 		SessionLifetime:      cfg.SessionLifetime,
 		DevelopmentLoginCode: cfg.DevelopmentLoginCode,
 	})
+
+	if base := os.Getenv("SSO_URL"); base != "" {
+		client, err := sso.New(base, "health", os.Getenv("SSO_CLIENT_SECRET"))
+		if err != nil {
+			logger.Error("invalid SSO configuration")
+			os.Exit(1)
+		}
+		authService = auth.NewSSOService(client, store)
+		cfg.CookieName = sso.CookieName
+	}
 
 	var importerClient importer.Client
 	if cfg.ImporterBaseURL != "" && cfg.ImporterControlSecret != "" {
