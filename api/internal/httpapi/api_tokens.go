@@ -54,7 +54,7 @@ func (s *Server) requireBearer(scope string, next http.Handler) http.Handler {
 }
 
 func (s *Server) invalidAPIToken(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("WWW-Authenticate", `Bearer realm="balance-of-thoughts"`)
+	w.Header().Set("WWW-Authenticate", `Bearer realm="balance-xyz"`)
 	s.writeError(w, r, http.StatusUnauthorized, "invalid_token", "A valid API token is required")
 }
 

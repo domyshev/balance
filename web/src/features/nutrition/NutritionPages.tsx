@@ -1,13 +1,16 @@
-import { useState, type ReactNode } from 'react'
-import { Box, Button, Card, CardContent, Dialog, DialogContent, DialogTitle, Stack, TextField, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material'
+import { useMemo, useState, type ReactNode } from 'react'
+import { Alert, Box, Button, Card, CardContent, Dialog, DialogActions, DialogContent, DialogTitle, Stack, TextField, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material'
 
 import {
   journalItems, useBrowseFoodCatalogInfiniteQuery, useGetFoodPausesInfiniteQuery, useGetMealsInfiniteQuery, useGetWeighInsInfiniteQuery,
+  useGetWeighInStatisticsQuery, useDeleteWeighInMutation,
   type CatalogScope, type FoodCatalogItem, type FoodPause, type FoodPortion, type Meal, type WeighIn,
 } from '../../api/healthApi'
 import { mockMode } from '../../api/mockMode'
-import { RecordViews, RecordViewToggle, type RecordColumn } from '../../components/records/RecordViews'
-import { useRecordView, useStoredPreference } from '../../components/records/useStoredPreference'
+import { RecordViews, RecordViewToggle, recordControlHeight, type RecordColumn } from '../../components/records/RecordViews'
+import { CalendarChartPanel } from '../../components/charts/CalendarChartPanel'
+import { ChartRecordsLayout } from '../../components/charts/ChartRecordsLayout'
+import { useRecordView, useChartInterval, useStoredPreference } from '../../components/records/useStoredPreference'
 import { CatalogDetails } from './CatalogDetails'
 import { FoodPhoto } from './FoodPhoto'
 import { FoodPauseDialog, WeighInDialog } from './JournalDialogs'
@@ -62,7 +65,7 @@ function MealContent({ meal }: { meal: Meal }) {
 }
 
 export function MealsPage() {
-  const [view, setView] = useRecordView('meals')
+  const view = useRecordView('meals')
   const [selected, setSelected] = useState<string>()
   const query = useGetMealsInfiniteQuery(undefined, { refetchOnMountOrArgChange: true })
   const meal = query.currentData?.pages.flatMap((page) => page.items).find(({ id }) => id === selected)
@@ -73,8 +76,8 @@ export function MealsPage() {
     { id: 'items', header: 'Foods', size: 260, render: ({ items }) => items.map(({ food }) => food.name).join(', ') },
   ]
   return <>
-    <Stack direction="row" sx={{ mb: 2 }}><RecordViewToggle view={view} onChange={setView} /></Stack>
-    <RecordViews section="meals" label="Meals" view={view} query={query} pageItems={journalItems} columns={columns}
+    <Stack direction="row" sx={{ mb: 2 }}><RecordViewToggle settings={view} columns={columns} /></Stack>
+    <RecordViews section="meals" label="Meals" settings={view} query={query} pageItems={journalItems} columns={columns}
       empty={<EmptyJournal>No meals recorded yet.</EmptyJournal>} renderTile={(meal) => <JournalTile>
         <Typography component="h2" variant="h6" sx={{ overflowWrap: 'anywhere' }}>{mealName(meal)}</Typography>
         <MealContent meal={meal} />
@@ -91,7 +94,7 @@ function durationLabel(start: string, end: string) {
 }
 
 export function FoodPausesPage() {
-  const [view, setView] = useRecordView('food-pauses')
+  const view = useRecordView('food-pauses')
   const [finishing, setFinishing] = useState<FoodPause>()
   const query = useGetFoodPausesInfiniteQuery(undefined, { refetchOnMountOrArgChange: true })
   const columns: RecordColumn<FoodPause>[] = [
@@ -102,8 +105,8 @@ export function FoodPausesPage() {
     { id: 'actions', header: 'Actions', size: 138, render: (pause) => !pause.endedAt && <Button size="small" onClick={() => setFinishing(pause)}>Finish pause</Button> },
   ]
   return <>
-    <Stack direction="row" sx={{ mb: 2 }}><RecordViewToggle view={view} onChange={setView} /></Stack>
-    <RecordViews section="food-pauses" label="Food pauses" view={view} query={query} pageItems={journalItems} columns={columns}
+    <Stack direction="row" sx={{ mb: 2 }}><RecordViewToggle settings={view} columns={columns} /></Stack>
+    <RecordViews section="food-pauses" label="Food pauses" settings={view} query={query} pageItems={journalItems} columns={columns}
       empty={<EmptyJournal>No food pauses recorded yet.</EmptyJournal>} renderTile={(pause) => <JournalTile>
         <Typography component="h2" variant="h6">{pause.endedAt ? durationLabel(pause.startedAt, pause.endedAt) : 'In progress'}</Typography>
         <Box component="dl" sx={{ display: 'grid', gridTemplateColumns: 'max-content 1fr', columnGap: 2, rowGap: 0.5, my: 1, '& dd': { m: 0 } }}>
@@ -145,7 +148,7 @@ function CatalogContent({ food }: { food: FoodCatalogItem }) {
 }
 
 export function FoodCatalogPage() {
-  const [view, setView] = useRecordView('food-catalog')
+  const view = useRecordView('food-catalog')
   const [scope, setScope] = useStoredPreference<CatalogScope>('food-catalog:scope', 'all')
   const [search, setSearch] = useState('')
   const [query, setQuery] = useState('')
@@ -157,6 +160,8 @@ export function FoodCatalogPage() {
     { id: 'type', header: 'Type', render: (food) => food.recipe ? 'Dish' : 'Ingredient' },
     { id: 'sharing', header: 'Shared', size: 100, render: (food) => food.shared ? 'Yes' : 'No' },
     { id: 'calories', header: 'Calories', size: 200, render: catalogEnergy },
+    { id: 'images', header: 'Images', size: 210, render: (food) => food.hasPhoto &&
+      <FoodPhoto path={`/v1/food-catalog/${food.id}/photo`} name={food.name} hasPhoto editable={false} maxThumbnails={3} thumbnailSize={52} /> },
   ]
   return <>
     <Stack spacing={1.5} sx={{ mb: 2 }}>
@@ -174,10 +179,10 @@ export function FoodCatalogPage() {
           <ToggleButton value="shared">Shared</ToggleButton>
           <ToggleButton value="mine">My products</ToggleButton>
         </ToggleButtonGroup>
-        <RecordViewToggle view={view} onChange={setView} />
+        <RecordViewToggle settings={view} columns={columns} />
       </Stack>
     </Stack>
-    <RecordViews section="food-catalog" label="Food catalog" view={view} query={catalog} filterKey={JSON.stringify([scope, query])}
+    <RecordViews section="food-catalog" label="Food catalog" settings={view} query={catalog} filterKey={JSON.stringify([scope, query])}
       pageItems={journalItems} columns={columns}
       empty={<EmptyJournal>{query ? 'No matching dishes or ingredients.' : 'The food catalog is empty.'}</EmptyJournal>} renderTile={(food) => <JournalTile>
         <Typography component="h2" variant="h6" sx={{ overflowWrap: 'anywhere' }}>{food.name}</Typography>
@@ -187,23 +192,53 @@ export function FoodCatalogPage() {
   </>
 }
 
+function WeighInChart({ source }: { source?: WeighIn['source'] }) {
+  const [interval, setInterval] = useChartInterval('weigh-ins')
+  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
+  const { currentData, isError, refetch } = useGetWeighInStatisticsQuery({ source, interval, timeZone }, {
+    refetchOnMountOrArgChange: true, pollingInterval: 30_000, skipPollingIfUnfocused: true, refetchOnFocus: true,
+  })
+  const series = useMemo(() => currentData && [{
+    label: 'Average weight', unit: 'kg',
+    buckets: currentData.items.map(({ start, weightKg }) => ({ start, value: weightKg })),
+  }], [currentData])
+
+  return <CalendarChartPanel label="Weight history" interval={interval} setInterval={setInterval}
+    series={series} empty="No weigh-ins recorded for this source." error={isError} retry={refetch} />
+}
+
 function sourceLabel(source: WeighIn['source']) {
   if (source === 'manual') return 'Manual'
   return mockMode ? 'Home Assistant (simulated)' : 'Home Assistant'
 }
 
 export function WeighInsPage() {
-  const [view, setView] = useRecordView('weigh-ins')
+  const view = useRecordView('weigh-ins')
   const [dialog, setDialog] = useState<{ record?: WeighIn; editMeasurement?: boolean } | null>(null)
+  const [deleting, setDeleting] = useState<WeighIn>()
+  const [deleteWeighIn, deletion] = useDeleteWeighInMutation()
   const [source, setSource] = useStoredPreference<'all' | WeighIn['source']>('weigh-ins:source', 'all')
   const query = useGetWeighInsInfiniteQuery({ source: source === 'all' ? undefined : source }, {
     refetchOnMountOrArgChange: true, pollingInterval: 30_000, skipPollingIfUnfocused: true, refetchOnFocus: true,
   })
 
+  async function confirmDelete(record: WeighIn) {
+    try {
+      await deleteWeighIn(record.id).unwrap()
+      setDeleting(undefined)
+    } catch {
+      // Keep the dialog open so the user can retry.
+    }
+  }
+
   function actions(record: WeighIn) {
     return <Stack sx={{ alignItems: 'flex-start' }}>
       {record.source === 'manual' && <Button size="small" onClick={() => setDialog({ record, editMeasurement: true })}>Edit measurement</Button>}
       <Button size="small" onClick={() => setDialog({ record })}>{record.comment ? 'Edit comment' : 'Add comment'}</Button>
+      {record.source === 'manual' && <Button size="small" onClick={() => {
+        deletion.reset()
+        setDeleting(record)
+      }}>Delete</Button>}
     </Stack>
   }
 
@@ -216,33 +251,53 @@ export function WeighInsPage() {
   ]
 
   return <>
-    <Stack spacing={1.5} sx={{ mb: 2, alignItems: 'flex-start' }}>
-      <Button variant="contained" onClick={() => setDialog({})}>Add weigh-in</Button>
-      <Stack direction="row" sx={{ gap: 1, width: '100%', flexWrap: 'wrap', alignItems: 'center' }}>
+    <Stack direction="row" sx={{ mb: 2, alignItems: 'center', justifyContent: 'space-between', gap: 0.5 }}>
+      <Button variant="contained" size="small" onClick={() => setDialog({})} sx={{
+        height: recordControlHeight, minHeight: 0, minWidth: 0, flexShrink: 0, whiteSpace: 'nowrap',
+        px: { xs: 0.75, sm: 1.5 }, fontSize: { xs: '0.625rem', sm: '0.8125rem' },
+      }}>Add weigh-in</Button>
+      <Stack direction="row" sx={{ alignItems: 'center', ml: 'auto', gap: { xs: '6px', sm: '32px' } }}>
         <ToggleButtonGroup exclusive size="small" value={source} aria-label="Weigh-in source"
-          onChange={(_event, value: typeof source | null) => { if (value) setSource(value) }}>
+          onChange={(_event, value: typeof source | null) => { if (value) setSource(value) }}
+          sx={{ '& .MuiToggleButton-root': {
+            height: recordControlHeight, px: { xs: 0.5, sm: 1 }, whiteSpace: 'nowrap',
+            fontSize: { xs: '0.625rem', sm: '0.8125rem' },
+          } }}>
           <ToggleButton value="all">All</ToggleButton>
           <ToggleButton value="manual">Manual</ToggleButton>
           <ToggleButton value="home_assistant">Home Assistant</ToggleButton>
         </ToggleButtonGroup>
-        <RecordViewToggle view={view} onChange={setView} />
+        <RecordViewToggle settings={view} columns={columns} />
       </Stack>
     </Stack>
-    <RecordViews section="weigh-ins" label="Weigh-ins" view={view} query={query} pageItems={journalItems}
-      columns={columns} filterKey={source} empty={<EmptyJournal>No weigh-ins recorded yet.</EmptyJournal>}
-      renderTile={(record) => <JournalTile>
-        <Stack direction="row" spacing={1} sx={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
-          <Box>
-            <Typography component="h2" variant="h6">{numbers.format(record.weightKg)} kg</Typography>
-            <Typography variant="body2" color="text.secondary">
-              <time dateTime={record.measuredAt}>{displayDateTime(record.measuredAt)}</time> · {sourceLabel(record.source)}
-            </Typography>
-          </Box>
-          {actions(record)}
-        </Stack>
-        {record.comment && <Typography sx={{ mt: 1.5, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{record.comment}</Typography>}
-      </JournalTile>}
-    />
+    <ChartRecordsLayout section="weigh-ins" chart={<WeighInChart source={source === 'all' ? undefined : source} />}>
+      <RecordViews fill section="weigh-ins" label="Weigh-ins" settings={view} query={query} pageItems={journalItems}
+        columns={columns} filterKey={source} empty={<EmptyJournal>No weigh-ins recorded yet.</EmptyJournal>}
+        renderTile={(record) => <JournalTile>
+          <Stack direction="row" spacing={1} sx={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
+            <Box>
+              <Typography component="h2" variant="h6">{numbers.format(record.weightKg)} kg</Typography>
+              <Typography variant="body2" color="text.secondary">
+                <time dateTime={record.measuredAt}>{displayDateTime(record.measuredAt)}</time> · {sourceLabel(record.source)}
+              </Typography>
+            </Box>
+            {actions(record)}
+          </Stack>
+          {record.comment && <Typography sx={{ mt: 1.5, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{record.comment}</Typography>}
+        </JournalTile>}
+      />
+    </ChartRecordsLayout>
     {dialog && <WeighInDialog {...dialog} onClose={() => setDialog(null)} onSaved={() => setDialog(null)} />}
+    {deleting && <Dialog open onClose={deletion.isLoading ? undefined : () => setDeleting(undefined)} aria-labelledby="delete-weigh-in-title">
+      <DialogTitle id="delete-weigh-in-title">Delete weigh-in?</DialogTitle>
+      <DialogContent>
+        <Typography>{numbers.format(deleting.weightKg)} kg · {displayDateTime(deleting.measuredAt)}</Typography>
+        {deletion.isError && <Alert severity="error" sx={{ mt: 1 }}>The weigh-in could not be deleted.</Alert>}
+      </DialogContent>
+      <DialogActions>
+        <Button autoFocus disabled={deletion.isLoading} onClick={() => setDeleting(undefined)}>Cancel</Button>
+        <Button color="error" disabled={deletion.isLoading} onClick={() => void confirmDelete(deleting)}>Delete weigh-in</Button>
+      </DialogActions>
+    </Dialog>}
   </>
 }

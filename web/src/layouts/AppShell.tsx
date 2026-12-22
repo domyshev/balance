@@ -1,7 +1,7 @@
 import { formatDateTime } from '../dateFormat'
-import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useDispatch } from 'react-redux'
-import { Link as RouterLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
+import { Link as RouterLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import GarminIcon from '@mui/icons-material/WatchRounded'
 import LogoutRounded from '@mui/icons-material/LogoutRounded'
 import MenuRounded from '@mui/icons-material/MenuRounded'
@@ -18,7 +18,6 @@ import TimelapseRounded from '@mui/icons-material/TimelapseRounded'
 import RestaurantRounded from '@mui/icons-material/RestaurantRounded'
 import MenuBookRounded from '@mui/icons-material/MenuBookRounded'
 import MonitorWeightOutlined from '@mui/icons-material/MonitorWeightOutlined'
-import BarChartRounded from '@mui/icons-material/BarChartRounded'
 import { visuallyHidden } from '@mui/utils'
 import { Help } from '../features/help/Help'
 import {
@@ -27,7 +26,6 @@ import {
   Box,
   Button,
   Chip,
-  CircularProgress,
   Dialog,
   DialogContent,
   DialogTitle,
@@ -68,15 +66,12 @@ import { HealthLogo } from '../components/HealthLogo'
 import { DevServerLabel } from '../components/DevServerLabel'
 import { appName } from '../appName'
 
-const ActivityStatisticsPage = lazy(() => import('../features/activities/ActivityStatisticsPage'))
-
 const sections = [
   { path: '/', label: 'Activities', Icon: DirectionsRunRounded },
   { path: '/food-pauses', label: 'Food pauses', Icon: TimelapseRounded },
   { path: '/meals', label: 'Meals', Icon: RestaurantRounded },
   { path: '/food-catalog', label: 'Food catalog', Icon: MenuBookRounded },
   { path: '/weigh-ins', label: 'Weigh-ins', Icon: MonitorWeightOutlined },
-  { path: '/statistics', label: 'Activity statistics', Icon: BarChartRounded },
 ] as const
 
 interface AppShellProps {
@@ -132,7 +127,7 @@ export function AppShell({ user, onLoggedOut }: AppShellProps) {
       try {
         const deployment = await fetch('/deployment.json', { signal: controller.signal }).then((response) => response.json()) as { commit?: string }
         if (!deployment.commit) return
-        const refs = await fetch('https://api.github.com/repos/domyshev/health/git/matching-refs/tags/deploy-web-', { signal: controller.signal }).then((response) => response.json()) as { ref: string; object: { sha: string } }[]
+        const refs = await fetch('https://api.github.com/repos/domyshev/balance-xyz/git/matching-refs/tags/deploy-web-', { signal: controller.signal }).then((response) => response.json()) as { ref: string; object: { sha: string } }[]
         if (!Array.isArray(refs)) return
         const tag = refs.filter((ref) => ref.object.sha === deployment.commit).map((ref) => ref.ref).sort().at(-1)
         const match = tag?.match(/deploy-web-(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z-/)
@@ -303,7 +298,7 @@ export function AppShell({ user, onLoggedOut }: AppShellProps) {
             <Typography color="text.secondary">Your activities and health data in one place.</Typography>
             <Typography>Version: {version}{deployedAt && ` (${formatDateTime(new Date(deployedAt))})`}</Typography>
             <Typography>Author: <Link href="https://github.com/domyshev" target="_blank" rel="noopener noreferrer">domyshev</Link></Typography>
-            <Typography>Source code: <Link href="https://github.com/domyshev/balance" target="_blank" rel="noopener noreferrer">github.com/domyshev/balance</Link></Typography>
+            <Typography>Source code: <Link href="https://github.com/domyshev/balance-xyz" target="_blank" rel="noopener noreferrer">github.com/domyshev/balance-xyz</Link></Typography>
           </Stack>
         </DialogContent>
       </Dialog>
@@ -329,11 +324,7 @@ export function AppShell({ user, onLoggedOut }: AppShellProps) {
           <Route element={<MealsPage key={locationKey} />} path="/meals" />
           <Route element={<FoodCatalogPage />} path="/food-catalog" />
           <Route element={<WeighInsPage />} path="/weigh-ins" />
-          <Route path="/statistics" element={
-            <Suspense fallback={<CircularProgress size={26} aria-label="Loading activity statistics" />}>
-              <ActivityStatisticsPage />
-            </Suspense>
-          } />
+          <Route path="/statistics" element={<Navigate to="/" replace />} />
           <Route element={<ActivityDetailsPage />} path="/activities/:activityId" />
           <Route element={<ActivitiesPage />} path="*" />
         </Routes>

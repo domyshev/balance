@@ -1,19 +1,57 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Alert, Box, Button, CircularProgress, IconButton, Menu, MenuItem, Stack, ToggleButton, ToggleButtonGroup, Tooltip, Typography, useMediaQuery, useTheme } from '@mui/material'
+import { Alert, Box, Button, CircularProgress, IconButton, ListItemText, Menu, MenuItem, Stack, ToggleButton, ToggleButtonGroup, Tooltip, Typography, useMediaQuery, useTheme } from '@mui/material'
+import CheckBoxRounded from '@mui/icons-material/CheckBoxRounded'
+import CheckBoxOutlineBlankRounded from '@mui/icons-material/CheckBoxOutlineBlankRounded'
 import GridViewRounded from '@mui/icons-material/GridViewRounded'
 import TableRowsRounded from '@mui/icons-material/TableRowsRounded'
+import ViewColumnRounded from '@mui/icons-material/ViewColumnRounded'
 import MoreVertRounded from '@mui/icons-material/MoreVertRounded'
-import { flexRender, getCoreRowModel, useReactTable, type ColumnDef, type ColumnSizingState, type Header } from '@tanstack/react-table'
+import { flexRender, getCoreRowModel, useReactTable, type ColumnDef, type ColumnSizingState, type Header, type VisibilityState } from '@tanstack/react-table'
 import { useVirtualizer } from '@tanstack/react-virtual'
 
-import { useStoredPreference } from './useStoredPreference'
+import { useStoredPreference, type RecordViewSettings } from './useStoredPreference'
 
-export function RecordViewToggle({ view, onChange }: { view: 'tiles' | 'table'; onChange: (view: 'tiles' | 'table') => void }) {
-  return <ToggleButtonGroup exclusive size="small" value={view} aria-label="View" onChange={(_, next: typeof view | null) => { if (next) onChange(next) }}
-    sx={{ ml: 'auto', flexShrink: 0, '& .MuiToggleButton-root': { px: 1, py: 0.5 } }}>
-    <Tooltip arrow title="Table"><ToggleButton value="table" aria-label="Table view"><TableRowsRounded fontSize="small" /></ToggleButton></Tooltip>
-    <Tooltip arrow title="Tiles"><ToggleButton value="tiles" aria-label="Tile view"><GridViewRounded fontSize="small" /></ToggleButton></Tooltip>
-  </ToggleButtonGroup>
+export const recordControlHeight = 32
+
+export function RecordViewToggle({ settings, columns }: {
+  settings: RecordViewSettings
+  columns: { id: string; header: string }[]
+}) {
+  const { view, setView, columnVisibility, setColumnVisibility } = settings
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null)
+  const visibleCount = columns.filter(({ id }) => columnVisibility[id] !== false).length
+
+  return <Stack direction="row" spacing={0.75} sx={{ ml: 'auto', flexShrink: 0, alignItems: 'center', '& svg': { fontSize: { xs: 16, sm: 20 } } }}>
+    <ToggleButtonGroup exclusive size="small" value={view} aria-label="View"
+      onChange={(_, next: typeof view | null) => { if (next) setView(next) }}
+      sx={{ '& .MuiToggleButton-root': { width: { xs: 25, sm: 36 }, height: recordControlHeight, p: 0 } }}>
+      <Tooltip arrow title="Table"><ToggleButton value="table" aria-label="Table view"><TableRowsRounded fontSize="small" /></ToggleButton></Tooltip>
+      <Tooltip arrow title="Tiles"><ToggleButton value="tiles" aria-label="Tile view"><GridViewRounded fontSize="small" /></ToggleButton></Tooltip>
+    </ToggleButtonGroup>
+    <Tooltip arrow title="Table columns">
+      <IconButton aria-label="Table columns" aria-haspopup="menu" aria-expanded={Boolean(anchor)}
+        color={visibleCount < columns.length ? 'primary' : 'default'}
+        onClick={(event) => setAnchor(event.currentTarget)}
+        sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 2, height: recordControlHeight, width: { xs: 25, sm: 32 }, p: 0 }}>
+        <ViewColumnRounded fontSize="small" />
+      </IconButton>
+    </Tooltip>
+    <Menu anchorEl={anchor} open={Boolean(anchor)} onClose={() => setAnchor(null)}
+      anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }} transformOrigin={{ vertical: 'top', horizontal: 'right' }}
+      slotProps={{ list: { 'aria-label': 'Table columns' } }}>
+      {columns.map(({ id, header }) => {
+        const visible = columnVisibility[id] !== false
+        return <MenuItem key={id} role="menuitemcheckbox" aria-checked={visible}
+          disabled={visible && visibleCount === 1}
+          onClick={() => setColumnVisibility((previous) => ({ ...previous, [id]: !visible }))}>
+          {visible
+            ? <CheckBoxRounded fontSize="small" color="primary" sx={{ mr: 1 }} />
+            : <CheckBoxOutlineBlankRounded fontSize="small" sx={{ mr: 1 }} />}
+          <ListItemText primary={header} />
+        </MenuItem>
+      })}
+    </Menu>
+  </Stack>
 }
 
 export type RecordColumn<T> = {
@@ -36,16 +74,17 @@ type PageQuery<T> = {
 interface RecordsProps<T> {
   section: string
   label: string
-  view: 'tiles' | 'table'
+  settings: RecordViewSettings
   query: PageQuery<T>
   columns: RecordColumn<T>[]
   renderTile: (item: T) => ReactNode
   empty: ReactNode
   pageItems?: (pages: { items: T[] }[]) => T[]
   filterKey?: string
+  fill?: boolean
 }
 
-export function RecordViews<T extends { id: string }>({ section, label, query, view, empty, renderTile, columns, pageItems, filterKey }: RecordsProps<T>) {
+export function RecordViews<T extends { id: string }>({ section, label, query, settings, empty, renderTile, columns, pageItems, filterKey, fill = false }: RecordsProps<T>) {
   const pages = query.currentData?.pages
   const items = useMemo(() => {
     if (!pages) return []
@@ -64,11 +103,11 @@ export function RecordViews<T extends { id: string }>({ section, label, query, v
     return <>{empty}</>
   }
 
-  return <Stack spacing={1}>
-    <Box key={filterKey ?? section}>
-      {view === 'table'
-        ? <VirtualTable section={section} label={label} items={items} columns={columns} query={query} />
-        : <VirtualTiles label={label} items={items} renderTile={renderTile} query={query} />}
+  return <Stack spacing={1} sx={fill ? { height: '100%', minHeight: 0 } : undefined}>
+    <Box key={filterKey ?? section} sx={fill ? { flex: 1, minHeight: 0 } : undefined}>
+      {settings.view === 'table'
+        ? <VirtualTable section={section} label={label} items={items} columns={columns} query={query} fill={fill} columnVisibility={settings.columnVisibility} />
+        : <VirtualTiles label={label} items={items} renderTile={renderTile} query={query} fill={fill} />}
     </Box>
     {query.isError && <Alert severity="error" action={<Button onClick={() => query.isFetchNextPageError ? query.fetchNextPage() : query.refetch()}>Retry</Button>}>
       {query.isFetchNextPageError ? 'The next page could not be loaded.' : `${label} could not be refreshed.`}
@@ -77,12 +116,12 @@ export function RecordViews<T extends { id: string }>({ section, label, query, v
   </Stack>
 }
 
-const viewportStyle = {
-  maxHeight: { xs: '70dvh', sm: '76dvh' },
+const viewportStyle = (fill: boolean) => ({
+  ...(fill ? { height: '100%' } : { maxHeight: { xs: '70dvh', sm: '76dvh' } }),
   overflow: 'auto',
   scrollbarWidth: 'thin',
   borderRadius: 2,
-}
+})
 
 function useVirtualRecords(count: number, estimate: number, query: PageQuery<unknown>, itemKey: (index: number) => string, scrollMargin = 0) {
   const viewport = useRef<HTMLDivElement>(null)
@@ -105,18 +144,19 @@ function useVirtualRecords(count: number, estimate: number, query: PageQuery<unk
   return { virtual, viewport, rows }
 }
 
-function VirtualTiles<T extends { id: string }>({ label, items, renderTile, query }: {
+function VirtualTiles<T extends { id: string }>({ label, items, renderTile, query, fill }: {
   label: string
   items: T[]
   renderTile: (item: T) => ReactNode
   query: PageQuery<T>
+  fill: boolean
 }) {
   const theme = useTheme()
   const twoColumns = useMediaQuery(theme.breakpoints.up('md'))
   const lanes = twoColumns ? 2 : 1
   const rowKey = useCallback((index: number) => `${lanes}:${items[index * lanes]?.id ?? index}`, [items, lanes])
   const { virtual, viewport, rows } = useVirtualRecords(Math.ceil(items.length / lanes), 192, query, rowKey)
-  return <Box ref={viewport} tabIndex={0} role="region" aria-label={`${label} tiles`} sx={viewportStyle}>
+  return <Box ref={viewport} tabIndex={0} role="region" aria-label={`${label} tiles`} sx={viewportStyle(fill)}>
     <Box role="list" sx={{ position: 'relative', height: virtual.getTotalSize() }}>
       {rows.map((row) => <Box role="presentation" key={row.key} data-index={row.index} ref={virtual.measureElement} sx={{
         position: 'absolute', top: 0, width: '100%', transform: `translateY(${row.start}px)`, pb: 1.5,
@@ -131,12 +171,14 @@ function VirtualTiles<T extends { id: string }>({ label, items, renderTile, quer
 
 const headerHeight = 44
 
-function VirtualTable<T extends { id: string }>({ section, label, items, columns, query }: {
+function VirtualTable<T extends { id: string }>({ section, label, items, columns, query, columnVisibility, fill }: {
   section: string
   label: string
   items: T[]
   columns: RecordColumn<T>[]
   query: PageQuery<T>
+  columnVisibility: VisibilityState
+  fill: boolean
 }) {
   const [storedOrder, storeOrder] = useStoredPreference<string[]>(`${section}:column-order`, [])
   const [columnSizing, setColumnSizing] = useStoredPreference<ColumnSizingState>(`${section}:column-widths`, {})
@@ -150,20 +192,22 @@ function VirtualTable<T extends { id: string }>({ section, label, items, columns
   const table = useReactTable({
     data: items, columns: definitions, getCoreRowModel: getCoreRowModel(), getRowId: ({ id }) => id,
     defaultColumn: { minSize: 88, maxSize: 640 },
-    state: { columnOrder, columnSizing }, onColumnSizingChange: setColumnSizing,
+    state: { columnOrder, columnSizing, columnVisibility }, onColumnSizingChange: setColumnSizing,
   })
   const records = table.getRowModel().rows
   const rowKey = useCallback((index: number) => records[index]?.id ?? String(index), [records])
   const { virtual, viewport, rows } = useVirtualRecords(records.length, 52, query, rowKey, headerHeight)
   const headers = table.getLeafHeaders()
   const gridTemplateColumns = headers.map((header) => `${header.getSize()}px`).join(' ')
-  const menuIndex = columnMenu ? columnOrder.indexOf(columnMenu.id) : -1
+  const visibleOrder = headers.map(({ column }) => column.id)
+  const menuIndex = columnMenu ? visibleOrder.indexOf(columnMenu.id) : -1
 
-  function moveColumn(index: number, target: number) {
-    if (index < 0 || target < 0 || index === target || target >= columnOrder.length) return
+  function moveColumn(id: string, targetId: string | undefined) {
+    if (!targetId || id === targetId) return
+    const index = columnOrder.indexOf(id)
+    const target = columnOrder.indexOf(targetId)
+    if (index < 0 || target < 0) return
     const order = [...columnOrder]
-    const id = order[index]
-    if (!id) return
     order.splice(index, 1)
     order.splice(target, 0, id)
     storeOrder(order)
@@ -181,16 +225,16 @@ function VirtualTable<T extends { id: string }>({ section, label, items, columns
   }
 
   return <Box ref={viewport} tabIndex={0} role="region" aria-label={`${label} table scroll area`}
-    sx={{ ...viewportStyle, border: '1px solid', borderColor: 'divider', bgcolor: 'background.paper' }}>
+    sx={{ ...viewportStyle(fill), border: '1px solid', borderColor: 'divider', bgcolor: 'background.paper' }}>
     <Box role="table" aria-label={label} aria-rowcount={query.hasNextPage ? -1 : records.length + 1} sx={{ width: table.getTotalSize(), minWidth: '100%' }}>
       <Box role="row" sx={{ display: 'grid', gridTemplateColumns, position: 'sticky', top: 0, zIndex: 2, height: headerHeight, bgcolor: 'background.paper', borderBottom: '1px solid', borderColor: 'divider' }}>
-        {headers.map((header, index) => {
+        {headers.map((header) => {
           const label = String(header.column.columnDef.header)
           return <Box role="columnheader" key={header.id} sx={{ display: 'flex', alignItems: 'center', position: 'relative', pl: 1.25, pr: 0.75, minWidth: 0 }}
             onDragOver={(event) => { if (event.dataTransfer.types.includes('application/x-balance-column')) event.preventDefault() }}
             onDrop={(event) => {
               const id = event.dataTransfer.getData('application/x-balance-column')
-              if (id) { event.preventDefault(); moveColumn(columnOrder.indexOf(id), index) }
+              if (id) { event.preventDefault(); moveColumn(id, header.column.id) }
             }}>
             <Typography variant="body2" noWrap draggable onDragStart={(event) => {
               event.dataTransfer.setData('application/x-balance-column', header.column.id)
@@ -224,8 +268,8 @@ function VirtualTable<T extends { id: string }>({ section, label, items, columns
       </Box>
     </Box>
     <Menu anchorEl={columnMenu?.anchor} open={Boolean(columnMenu)} onClose={() => setColumnMenu(undefined)}>
-      <MenuItem disabled={menuIndex <= 0} onClick={() => { moveColumn(menuIndex, menuIndex - 1); setColumnMenu(undefined) }}>Move left</MenuItem>
-      <MenuItem disabled={menuIndex >= columnOrder.length - 1} onClick={() => { moveColumn(menuIndex, menuIndex + 1); setColumnMenu(undefined) }}>Move right</MenuItem>
+      <MenuItem disabled={menuIndex <= 0} onClick={() => { if (columnMenu) moveColumn(columnMenu.id, visibleOrder[menuIndex - 1]); setColumnMenu(undefined) }}>Move left</MenuItem>
+      <MenuItem disabled={menuIndex >= visibleOrder.length - 1} onClick={() => { if (columnMenu) moveColumn(columnMenu.id, visibleOrder[menuIndex + 1]); setColumnMenu(undefined) }}>Move right</MenuItem>
       <MenuItem onClick={() => { if (columnMenu) table.getColumn(columnMenu.id)?.resetSize(); setColumnMenu(undefined) }}>Reset width</MenuItem>
     </Menu>
   </Box>

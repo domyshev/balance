@@ -19,7 +19,7 @@ RUN CGO_ENABLED=0 go build -trimpath -o /out/health-hub-api ./cmd/server && \
 FROM alpine:3.22
 RUN apk add --no-cache ca-certificates && addgroup -g 10001 app && adduser -D -u 10001 -G app app
 ARG APP_COMMIT
-LABEL org.opencontainers.image.source="https://github.com/domyshev/health" \
+LABEL org.opencontainers.image.source="https://github.com/domyshev/balance-xyz" \
       org.opencontainers.image.revision="$APP_COMMIT"
 COPY --from=api /out/ /usr/local/bin/
 COPY --from=web /build/web/dist/ /app/web/

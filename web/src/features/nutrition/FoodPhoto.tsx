@@ -32,11 +32,13 @@ async function jpegFromFile(file: File) {
   }
 }
 
-export function FoodPhoto({ path, name, hasPhoto, editable }: {
+export function FoodPhoto({ path, name, hasPhoto, editable, maxThumbnails = 6, thumbnailSize = 76 }: {
   path: string
   name: string
   hasPhoto?: boolean
   editable: boolean
+  maxThumbnails?: number
+  thumbnailSize?: number
 }) {
   const [selected, setSelected] = useState<number>()
   const [saving, setSaving] = useState(false)
@@ -90,10 +92,10 @@ export function FoodPhoto({ path, name, hasPhoto, editable }: {
 
   return <Stack spacing={0.75} sx={{ alignItems: 'flex-start' }}>
     {photos.length > 0 && <Stack direction="row" sx={{ flexWrap: 'wrap', gap: 1, my: 0.5 }}>
-      {photos.map((photo, index) => <Button key={index} onClick={() => setSelected(index)}
+      {photos.slice(0, maxThumbnails).map((photo, index) => <Button key={index} onClick={() => setSelected(index)}
         aria-label={photos.length === 1 ? `View photo of ${name}` : `View photo ${index + 1} of ${name}`}
         sx={{ p: 0, minWidth: 0, overflow: 'hidden' }}>
-        <Box component="img" src={src(photo)} alt={name} sx={{ width: 76, height: 76, objectFit: 'cover', display: 'block' }} />
+        <Box component="img" src={src(photo)} alt={name} sx={{ width: thumbnailSize, height: thumbnailSize, objectFit: 'cover', display: 'block' }} />
       </Button>)}
     </Stack>}
     {editable && (!hasPhoto || currentData) && photos.length < 6 && <Button component="label" size="small" disabled={saving} startIcon={<AddAPhotoOutlined />}

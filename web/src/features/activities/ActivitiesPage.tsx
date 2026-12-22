@@ -17,6 +17,8 @@ import {
 
 import { useGetActivitiesInfiniteQuery, type Activity } from '../../api/healthApi'
 import { RecordViews, RecordViewToggle, type RecordColumn } from '../../components/records/RecordViews'
+import { ChartRecordsLayout } from '../../components/charts/ChartRecordsLayout'
+import { ActivityChartPanel } from './ActivityChartPanel'
 import { useRecordView } from '../../components/records/useStoredPreference'
 import { ActivityIcon } from './ActivityIcon'
 import { ActivityFieldSettings, useActivityFields } from './ActivityFieldSettings'
@@ -78,23 +80,25 @@ const columns: RecordColumn<Activity>[] = [
 export function ActivitiesPage() {
   const type = useActivityTypeFilter()
   const query = useGetActivitiesInfiniteQuery({ type })
-  const [view, setView] = useRecordView('activities')
+  const view = useRecordView('activities')
 
   return (
     <Box component="section" aria-label="Activities">
       <Stack direction="row" sx={{ alignItems: 'center', mb: 2 }}>
         <ActivityFilters />
-        <RecordViewToggle view={view} onChange={setView} />
+        <RecordViewToggle settings={view} columns={columns} />
       </Stack>
-      <RecordViews section="activities" label="Activities" view={view} query={query} filterKey={type}
-        columns={columns} renderTile={(activity) => <ActivityCard activity={activity} />} empty={(
-          <Card sx={{ p: 5, textAlign: 'center' }}>
-            <Typography component="h2" variant="h6">{type === 'all' ? 'No activities yet' : `No ${type.replaceAll(',', ' or ')} activities`}</Typography>
-            <Typography color="text.secondary">
-              {type === 'all' ? 'Connect Garmin and run your first sync.' : 'Choose another filter or run a new sync.'}
-            </Typography>
-          </Card>
-        )} />
+      <ChartRecordsLayout section="activities" chart={<ActivityChartPanel type={type} />}>
+        <RecordViews fill section="activities" label="Activities" settings={view} query={query} filterKey={type}
+          columns={columns} renderTile={(activity) => <ActivityCard activity={activity} />} empty={(
+            <Card sx={{ p: 5, textAlign: 'center' }}>
+              <Typography component="h2" variant="h6">{type === 'all' ? 'No activities yet' : `No ${type.replaceAll(',', ' or ')} activities`}</Typography>
+              <Typography color="text.secondary">
+                {type === 'all' ? 'Connect Garmin and run your first sync.' : 'Choose another filter or run a new sync.'}
+              </Typography>
+            </Card>
+          )} />
+      </ChartRecordsLayout>
     </Box>
   )
 }

@@ -110,7 +110,7 @@ func Load() (Config, error) {
 		if err != nil {
 			return Config{}, errors.New("EMAIL_FROM must be a valid email address")
 		}
-		cfg.EmailFrom = (&mail.Address{Name: "Balance of Thoughts", Address: from.Address}).String()
+		cfg.EmailFrom = (&mail.Address{Name: "BalanceXYZ", Address: from.Address}).String()
 	}
 	if cfg.Environment == "production" && cfg.DevelopmentLoginCode != "" {
 		return Config{}, errors.New("DEV_LOGIN_CODE is forbidden in production")

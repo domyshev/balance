@@ -128,20 +128,8 @@ func (s *Server) handleActivityStatistics(w http.ResponseWriter, r *http.Request
 		s.writeError(w, r, http.StatusBadRequest, "invalid_request", "activity type filter is invalid")
 		return
 	}
-	interval := query.Get("interval")
-	if interval == "" {
-		interval = "day"
-	}
-	if interval != "day" && interval != "week" && interval != "month" {
-		s.writeError(w, r, http.StatusBadRequest, "invalid_request", "interval must be day, week, or month")
-		return
-	}
-	timeZone := query.Get("timeZone")
-	if timeZone == "" {
-		timeZone = "UTC"
-	}
-	if _, err := time.LoadLocation(timeZone); err != nil || timeZone == "Local" {
-		s.writeError(w, r, http.StatusBadRequest, "invalid_request", "timeZone must be an IANA time zone")
+	interval, timeZone, ok := s.statisticsPeriod(w, r)
+	if !ok {
 		return
 	}
 	items, err := repo.ListActivityStatistics(r.Context(), userFromContext(r.Context()).ID, types, interval, timeZone)
@@ -150,6 +138,27 @@ func (s *Server) handleActivityStatistics(w http.ResponseWriter, r *http.Request
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+}
+
+func (s *Server) statisticsPeriod(w http.ResponseWriter, r *http.Request) (string, string, bool) {
+	query := r.URL.Query()
+	interval := query.Get("interval")
+	if interval == "" {
+		interval = "day"
+	}
+	if interval != "day" && interval != "week" && interval != "month" {
+		s.writeError(w, r, http.StatusBadRequest, "invalid_request", "interval must be day, week, or month")
+		return "", "", false
+	}
+	timeZone := query.Get("timeZone")
+	if timeZone == "" {
+		timeZone = "UTC"
+	}
+	if _, err := time.LoadLocation(timeZone); err != nil || timeZone == "Local" {
+		s.writeError(w, r, http.StatusBadRequest, "invalid_request", "timeZone must be an IANA time zone")
+		return "", "", false
+	}
+	return interval, timeZone, true
 }
 
 func (s *Server) handleGetActivity(w http.ResponseWriter, r *http.Request) {

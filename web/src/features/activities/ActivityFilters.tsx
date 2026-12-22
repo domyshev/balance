@@ -1,11 +1,10 @@
 import { useDispatch } from 'react-redux'
-import { Autocomplete, Box, Chip, TextField } from '@mui/material'
-import CheckBoxRounded from '@mui/icons-material/CheckBoxRounded'
-import CheckBoxOutlineBlankRounded from '@mui/icons-material/CheckBoxOutlineBlankRounded'
+import { Box, ToggleButton, ToggleButtonGroup, Tooltip } from '@mui/material'
 
-import { FilterPopover } from '../../components/FilterPopover'
-import { useActivityTypeFilter } from './useActivityTypeFilter'
 import { setActivityType, type AppDispatch } from '../../store'
+import { recordControlHeight } from '../../components/records/RecordViews'
+import { ActivityGlyph } from './ActivityIcon'
+import { useActivityTypeFilter } from './useActivityTypeFilter'
 
 const types = [
   { type: 'running', label: 'Running' },
@@ -21,25 +20,23 @@ const types = [
 export function ActivityFilters() {
   const value = useActivityTypeFilter()
   const dispatch = useDispatch<AppDispatch>()
-  const selected = types.filter(({ type }) => value.split(',').includes(type))
-  return <FilterPopover count={selected.length ? 1 : 0}>
-    <Autocomplete multiple disableCloseOnSelect disablePortal size="small" options={types} value={selected}
-      onChange={(_, next) => dispatch(setActivityType(types.filter((option) => next.includes(option)).map(({ type }) => type).join(',') || 'all'))}
-      renderInput={(params) => <TextField {...params} autoFocus label="Activity Type" />}
-      slotProps={{ clearIndicator: { 'aria-label': 'Clear activity types' } }}
-      renderOption={(props, option, { selected }) => {
-        const { key, ...optionProps } = props
-        const Icon = selected ? CheckBoxRounded : CheckBoxOutlineBlankRounded
-        return <li key={key} {...optionProps}><Icon fontSize="small" sx={{ mr: 1 }} />{option.label}</li>
-      }}
-      renderValue={([first, ...rest], getItemProps) => {
-        if (!first) return null
-        const { key, ...itemProps } = getItemProps({ index: 0 })
-        return <>
-          <Chip {...itemProps} key={key} size="small" label={first.label} sx={{ height: 21, mx: 0.25 }} />
-          {rest.length > 0 && <Box component="span" title={rest.map(({ label }) => label).join(', ')} sx={{ typography: 'caption', whiteSpace: 'nowrap' }}>+{rest.length}</Box>}
-        </>
-      }}
-    />
-  </FilterPopover>
+  const selected = value === 'all' ? [] : value.split(',')
+  return <ToggleButtonGroup size="small" value={selected} aria-label="Activity types"
+    onChange={(_, next: string[]) => dispatch(setActivityType(types.filter(({ type }) => next.includes(type)).map(({ type }) => type).join(',') || 'all'))}
+    sx={{
+      flexShrink: 1, minWidth: 0, flexWrap: 'wrap',
+      '& .MuiToggleButton-root': {
+        width: { xs: 26, sm: 36 }, height: recordControlHeight, p: { xs: 0.25, sm: 0.5 },
+        '&.Mui-selected': { color: 'primary.main', bgcolor: 'action.selected' },
+        '& svg': { maxWidth: '100%', maxHeight: '100%', fontSize: { xs: 18, sm: 22 } },
+      },
+    }}>
+    {types.map(({ type, label }) => <Tooltip key={type} title={label} arrow>
+      <ToggleButton value={type} aria-label={label}>
+        <Box component="span" aria-hidden="true" sx={{ width: '100%', height: '100%', display: 'grid', placeItems: 'center' }}>
+          <ActivityGlyph type={type} />
+        </Box>
+      </ToggleButton>
+    </Tooltip>)}
+  </ToggleButtonGroup>
 }

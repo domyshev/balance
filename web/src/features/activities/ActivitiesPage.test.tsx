@@ -7,6 +7,12 @@ import { TestProviders } from '../../test/TestProviders'
 
 afterEach(() => vi.unstubAllGlobals())
 
+function mockFetch(activities: (input: RequestInfo | URL) => Promise<Response>) {
+  vi.stubGlobal('fetch', (input: RequestInfo | URL) => String(input).includes('/activities/statistics')
+    ? Promise.resolve(new Response('{"items":[]}', { headers: { 'Content-Type': 'application/json' } }))
+    : activities(input))
+}
+
 function page(name: string, nextCursor: string) {
   return new Response(
     JSON.stringify({
@@ -33,26 +39,22 @@ function page(name: string, nextCursor: string) {
 describe('activities', () => {
   it('combines selected types, removes a type and resets to all', async () => {
     const urls: string[] = []
-    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+    mockFetch(vi.fn(async (input: RequestInfo | URL) => {
       urls.push(String(input))
       return page('Session', '')
     }))
     const user = userEvent.setup()
     render(<ActivitiesPage />, { wrapper: TestProviders })
-    await user.click(screen.getByRole('button', { name: 'Filters' }))
-    await user.click(screen.getByRole('combobox', { name: 'Activity Type' }))
-    await user.click(screen.getByRole('option', { name: 'Running' }))
-    await user.click(screen.getByRole('option', { name: 'Swimming' }))
+    await user.click(screen.getByRole('button', { name: 'Running' }))
+    await user.click(screen.getByRole('button', { name: 'Swimming' }))
     await waitFor(() => expect(urls.some((url) => new URL(url, 'http://localhost').searchParams.get('type') === 'running,swimming')).toBe(true))
-    expect(screen.getByRole('option', { name: 'Running', selected: true })).toBeInTheDocument()
-    expect(screen.getByRole('option', { name: 'Swimming', selected: true })).toBeInTheDocument()
-    await user.click(screen.getByRole('option', { name: 'Running' }))
-    expect(screen.getByRole('option', { name: 'Running', selected: false })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Running', pressed: true })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Swimming', pressed: true })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Running' }))
+    expect(screen.getByRole('button', { name: 'Running', pressed: false })).toBeInTheDocument()
     await waitFor(() => expect(new URL(urls.at(-1)!, 'http://localhost').searchParams.get('type')).toBe('swimming'))
-    await user.click(screen.getByRole('option', { name: 'Swimming' }))
-    expect(screen.queryAllByRole('option', { selected: true })).toHaveLength(0)
-    await user.keyboard('{Escape}{Escape}')
-    expect(screen.getByRole('button', { name: 'Filters' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Swimming' }))
+    expect(within(screen.getByRole('group', { name: 'Activity types' })).queryAllByRole('button', { pressed: true })).toHaveLength(0)
   })
 
   it('appends cursor pages as the viewport reaches the end', async () => {
@@ -61,7 +63,7 @@ describe('activities', () => {
       if (url.includes('cursor=next-page')) return page('Evening swim', '')
       return page('Morning swim', 'next-page')
     })
-    vi.stubGlobal('fetch', fetchMock)
+    mockFetch(fetchMock)
     const user = userEvent.setup()
 
     render(<ActivitiesPage />, { wrapper: TestProviders })
@@ -89,16 +91,13 @@ describe('activities', () => {
       if (url.includes('cursor=all-next')) return page('Another unfiltered activity', '')
       return page('Unfiltered activity', 'all-next')
     })
-    vi.stubGlobal('fetch', fetchMock)
+    mockFetch(fetchMock)
     const user = userEvent.setup()
 
     render(<ActivitiesPage />, { wrapper: TestProviders })
 
     expect(await screen.findByRole('img', { name: 'Unfiltered activity' })).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Filters' }))
-    await user.click(screen.getByRole('combobox', { name: 'Activity Type' }))
-    await user.click(screen.getByRole('option', { name: 'Running' }))
-    await user.keyboard('{Escape}{Escape}')
+    await user.click(screen.getByRole('button', { name: 'Running' }))
     expect(await screen.findByRole('img', { name: 'Filtered run' })).toBeInTheDocument()
 
     expect(requestedUrls.some((url) => url.includes('type=running') && url.includes('cursor=all-next'))).toBe(false)
@@ -106,7 +105,7 @@ describe('activities', () => {
   })
 
   it('omits unavailable metrics instead of rendering placeholders', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(
+    mockFetch(vi.fn().mockResolvedValue(
       new Response(JSON.stringify({
         items: [{ id: crypto.randomUUID(), type: 'strength', name: 'Strength session' }],
         nextCursor: '',
@@ -120,7 +119,7 @@ describe('activities', () => {
   })
 
   it('shows separate icons for cardio and other activities', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(
+    mockFetch(vi.fn().mockResolvedValue(
       new Response(JSON.stringify({
         items: [
           { id: crypto.randomUUID(), type: 'cardio', name: 'Cardio training' },
@@ -137,7 +136,7 @@ describe('activities', () => {
   })
 
   it('distinguishes an empty filter from an account with no activities', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockImplementation(async () => (
+    mockFetch(vi.fn().mockImplementation(async () => (
       new Response(JSON.stringify({ items: [], nextCursor: '' }), {
         status: 200,
         headers: { 'Content-Type': 'application/json' },
@@ -148,10 +147,7 @@ describe('activities', () => {
     render(<ActivitiesPage />, { wrapper: TestProviders })
 
     expect(await screen.findByText('No activities yet')).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Filters' }))
-    await user.click(screen.getByRole('combobox', { name: 'Activity Type' }))
-    await user.click(screen.getByRole('option', { name: 'Cycling' }))
-    await user.keyboard('{Escape}{Escape}')
+    await user.click(screen.getByRole('button', { name: 'Cycling' }))
 
     expect(await screen.findByText('No cycling activities')).toBeInTheDocument()
     expect(screen.getByText(/choose another filter/i)).toBeInTheDocument()

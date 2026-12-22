@@ -451,6 +451,29 @@ paths:
         "403": {description: Insufficient API token permission or invalid origin}
         "404": {description: Record not found}
         "503": {$ref: "#/components/responses/ServiceUnavailable"}
+  /v1/weigh-ins/statistics:
+    get:
+      operationId: listWeighInStatistics
+      security: [{sessionCookie: []}, {apiToken: []}]
+      x-api-token-scope: "read"
+      parameters:
+        - {name: source, in: query, schema: {type: string, enum: [manual, home_assistant]}}
+        - {name: interval, in: query, schema: {type: string, enum: [day, week, month], default: day}}
+        - {name: timeZone, in: query, description: "IANA time zone for calendar periods. Weeks start on Monday.", schema: {type: string, default: UTC}}
+      responses:
+        "200":
+          description: Mean weight in kilograms for each nonempty calendar period, in chronological order.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: {type: array, items: {$ref: "#/components/schemas/WeighInStatisticsBucket"}}
+        "400": {$ref: "#/components/responses/InvalidRequest"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {description: Insufficient API token permission or invalid origin}
+        "503": {$ref: "#/components/responses/ServiceUnavailable"}
   /v1/weigh-ins:
     get:
       operationId: listWeighIns
@@ -1158,6 +1181,12 @@ components:
         totalStrokes: {type: integer}
         averageStrokesPerLength: {type: number}
         averageSwolf: {type: number}
+    WeighInStatisticsBucket:
+      type: object
+      required: [start, weightKg]
+      properties:
+        start: {type: string, format: date}
+        weightKg: {type: number, description: "Mean measured weight in kilograms."}
     ActivityStatisticsBucket:
       type: object
       required: [start, count]

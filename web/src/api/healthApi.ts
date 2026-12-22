@@ -184,8 +184,23 @@ export const healthApi = createApi({
       }),
       providesTags: ['WeighIns'],
     }),
+    getWeighInStatistics: builder.query<{ items: Schemas['WeighInStatisticsBucket'][] }, WeighInFilter & {
+      interval: 'day' | 'week' | 'month'
+      timeZone: string
+    }>({
+      query: ({ source, interval, timeZone }) => {
+        const search = new URLSearchParams({ interval, timeZone })
+        if (source) search.set('source', source)
+        return { url: `/v1/weigh-ins/statistics?${search}` }
+      },
+      providesTags: ['WeighIns'],
+    }),
     createWeighIn: builder.mutation<WeighIn, Schemas['WeighInInput']>({
       query: (body) => ({ url: '/v1/weigh-ins', method: 'POST', body }),
+      invalidatesTags: (_result, error) => error ? [] : ['WeighIns'],
+    }),
+    deleteWeighIn: builder.mutation<void, string>({
+      query: (id) => ({ url: `/v1/weigh-ins/${encodeURIComponent(id)}`, method: 'DELETE' }),
       invalidatesTags: (_result, error) => error ? [] : ['WeighIns'],
     }),
     saveWeighInComment: builder.mutation<WeighIn, Schemas['WeighInCommentInput'] & { id: string }>({
@@ -270,6 +285,8 @@ export const {
   useGetMeQuery,
   useGetSyncRunQuery,
   useGetActivityStatisticsQuery,
+  useGetWeighInStatisticsQuery,
+  useDeleteWeighInMutation,
   useBrowseFoodCatalogInfiniteQuery,
   useLogoutMutation,
   useRequestCodeMutation,

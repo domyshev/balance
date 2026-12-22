@@ -1,1 +1,1 @@
-export const appName = 'Balance of Thoughts'
+export const appName = 'BalanceXYZ'

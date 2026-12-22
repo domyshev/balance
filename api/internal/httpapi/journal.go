@@ -29,6 +29,7 @@ func (s *Server) registerJournalRoutes(mux *http.ServeMux) {
 	}
 	mux.Handle("PUT /v1/food-catalog/{id}/details", s.requireTokenOrSession(auth.ScopeJournalWrite, http.HandlerFunc(s.handleCatalogDetails)))
 	mux.Handle("PUT /v1/weigh-ins/{id}/measurement", s.requireTokenOrSession(auth.ScopeJournalWrite, http.HandlerFunc(s.handleManualMeasurement)))
+	mux.Handle("GET /v1/weigh-ins/statistics", s.requireTokenOrSession(auth.ScopeRead, http.HandlerFunc(s.handleWeighInStatistics)))
 	s.registerFoodPhotoRoutes(mux)
 	mux.Handle("POST /v1/integrations/home-assistant/weigh-ins", s.requireBearer(auth.ScopeWeighInIngest, http.HandlerFunc(s.handleWeighInIngest)))
 }
@@ -161,6 +162,25 @@ func (s *Server) handleFoodPauses(w http.ResponseWriter, r *http.Request) {
 	case http.MethodDelete:
 		s.writeJournalResult(w, r, http.StatusNoContent, nil, repo.DeleteFoodPause(ctx, userID, id))
 	}
+}
+
+func (s *Server) handleWeighInStatistics(w http.ResponseWriter, r *http.Request) {
+	repo, ok := s.health.(health.WeighInStatisticsRepository)
+	if !ok {
+		s.serviceUnavailable(w, r)
+		return
+	}
+	source := r.URL.Query().Get("source")
+	if source != "" && source != "manual" && source != "home_assistant" {
+		s.writeJournalError(w, r, fmt.Errorf("%w: source must be manual or home_assistant", health.ErrInvalidJournal))
+		return
+	}
+	interval, timeZone, ok := s.statisticsPeriod(w, r)
+	if !ok {
+		return
+	}
+	items, err := repo.ListWeighInStatistics(r.Context(), userFromContext(r.Context()).ID, source, interval, timeZone)
+	s.writeJournalResult(w, r, http.StatusOK, map[string]any{"items": items}, err)
 }
 
 func (s *Server) handleWeighIns(w http.ResponseWriter, r *http.Request) {

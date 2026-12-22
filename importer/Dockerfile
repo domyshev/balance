@@ -1,6 +1,6 @@
 FROM python:3.12-slim-bookworm
 ARG APP_COMMIT
-LABEL org.opencontainers.image.source="https://github.com/domyshev/health" \
+LABEL org.opencontainers.image.source="https://github.com/domyshev/balance-xyz" \
       org.opencontainers.image.revision="$APP_COMMIT"
 RUN groupadd --gid 10002 importer && useradd --uid 10002 --gid 10002 --no-create-home importer
 WORKDIR /app

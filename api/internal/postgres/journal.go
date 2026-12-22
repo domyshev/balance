@@ -285,6 +285,30 @@ func (s *Store) ListWeighIns(ctx context.Context, userID, source string, window 
 	return collectJournalRows(rows, scanWeighIn)
 }
 
+func (s *Store) ListWeighInStatistics(ctx context.Context, userID, source, interval, timeZone string) ([]health.WeighInStatisticsBucket, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT to_char(date_trunc($3, measured_at AT TIME ZONE $4), 'YYYY-MM-DD') AS bucket,
+		       avg(weight_kg)
+		FROM weigh_ins
+		WHERE user_id = $1 AND ($2 = '' OR source = $2)
+		GROUP BY bucket
+		ORDER BY bucket`, userID, source, interval, timeZone)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	items := make([]health.WeighInStatisticsBucket, 0)
+	for rows.Next() {
+		var item health.WeighInStatisticsBucket
+		if err := rows.Scan(&item.Start, &item.WeightKg); err != nil {
+			return nil, err
+		}
+		items = append(items, item)
+	}
+	return items, rows.Err()
+}
+
 func (s *Store) CreateWeighIn(ctx context.Context, userID string, input health.WeighInInput) (health.WeighIn, bool, error) {
 	if err := input.Validate(); err != nil {
 		return health.WeighIn{}, false, err

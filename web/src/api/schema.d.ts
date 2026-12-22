@@ -317,6 +317,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/weigh-ins/statistics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listWeighInStatistics"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/weigh-ins": {
         parameters: {
             query?: never;
@@ -971,6 +987,12 @@ export interface components {
             totalStrokes?: number;
             averageStrokesPerLength?: number;
             averageSwolf?: number;
+        };
+        WeighInStatisticsBucket: {
+            /** Format: date */
+            start: string;
+            /** @description Mean measured weight in kilograms. */
+            weightKg: number;
         };
         ActivityStatisticsBucket: {
             /** Format: date */
@@ -2468,6 +2490,43 @@ export interface operations {
             };
             /** @description Record not found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    listWeighInStatistics: {
+        parameters: {
+            query?: {
+                source?: "manual" | "home_assistant";
+                interval?: "day" | "week" | "month";
+                /** @description IANA time zone for calendar periods. Weeks start on Monday. */
+                timeZone?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Mean weight in kilograms for each nonempty calendar period, in chronological order. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["WeighInStatisticsBucket"][];
+                    };
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description Insufficient API token permission or invalid origin */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

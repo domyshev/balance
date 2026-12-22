@@ -127,16 +127,39 @@ function listRecords(items, query) {
   ).slice(offset, offset + limit)
 }
 
-function listActivityStatistics(items, query) {
+function calendarBucket(query) {
   const interval = query.get('interval') || 'day'
-  if (!['day', 'week', 'month'].includes(interval)) throw new Error('Invalid activity statistics interval')
+  if (!['day', 'week', 'month'].includes(interval)) throw new Error('Invalid statistics interval')
   const format = new Intl.DateTimeFormat('en-CA', { timeZone: query.get('timeZone') || 'UTC', year: 'numeric', month: '2-digit', day: '2-digit' })
-  const buckets = new Map()
-  for (const activity of items) {
-    const date = new Date(`${format.format(new Date(activity.startedAt))}T00:00:00Z`)
+  return (time) => {
+    const date = new Date(`${format.format(new Date(time))}T00:00:00Z`)
     if (interval === 'month') date.setUTCDate(1)
     if (interval === 'week') date.setUTCDate(date.getUTCDate() - (date.getUTCDay() + 6) % 7)
-    const start = date.toISOString().slice(0, 10)
+    return date.toISOString().slice(0, 10)
+  }
+}
+
+function listWeighInStatistics(items, query) {
+  const bucketStart = calendarBucket(query)
+  const source = query.get('source')
+  const weights = new Map()
+  for (const { measuredAt, weightKg, source: itemSource } of items) {
+    if (source && source !== itemSource) continue
+    const start = bucketStart(measuredAt)
+    const bucket = weights.get(start) ?? { sum: 0, count: 0 }
+    bucket.sum += weightKg
+    bucket.count++
+    weights.set(start, bucket)
+  }
+  return [...weights].sort(([a], [b]) => a.localeCompare(b))
+    .map(([start, { sum, count }]) => ({ start, weightKg: sum / count }))
+}
+
+function listActivityStatistics(items, query) {
+  const bucketStart = calendarBucket(query)
+  const buckets = new Map()
+  for (const activity of items) {
+    const start = bucketStart(activity.startedAt)
     const bucket = buckets.get(start) ?? { start, count: 0 }
     bucket.count++
     for (const [key, value] of Object.entries({
@@ -245,6 +268,9 @@ async function handle(request, response) {
 
   const items = Object.hasOwn(records, collection) ? records[collection] : undefined
   if (!items) return failure(response, 501, 'not_implemented', 'This operation is unavailable in the mock API')
+  if (collection === 'weigh-ins' && id === 'statistics' && method === 'GET') {
+    return send(response, 200, { items: listWeighInStatistics(items, searchParams) })
+  }
   if (!id && method === 'GET') return send(response, 200, { items: listRecords(items, searchParams) })
   if (!id && method === 'POST') {
     const record = journalRecord(collection, await readJson(request), randomUUID())

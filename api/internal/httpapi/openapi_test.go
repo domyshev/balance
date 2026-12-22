@@ -37,6 +37,7 @@ func TestOpenAPIIncludesEveryPublicRouteAndCookieSecurity(t *testing.T) {
 		"/v1/food-pauses:",
 		"/v1/food-pauses/{id}:",
 		"/v1/weigh-ins:",
+		"/v1/weigh-ins/statistics:",
 		"/v1/weigh-ins/{id}:",
 		"/v1/weigh-ins/{id}/comment:",
 		"/v1/integrations/home-assistant/weigh-ins:",

@@ -18,7 +18,7 @@ func TestLoadUsesAppSenderName(t *testing.T) {
 		t.Fatal(err)
 	}
 	from, err := mail.ParseAddress(cfg.EmailFrom)
-	if err != nil || from.Name != "Balance of Thoughts" || from.Address != "login@example.com" {
+	if err != nil || from.Name != "BalanceXYZ" || from.Address != "login@example.com" {
 		t.Fatalf("unexpected sender: %q (%v)", cfg.EmailFrom, err)
 	}
 }

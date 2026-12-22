@@ -340,6 +340,24 @@ func TestJournalWithPostgreSQL(t *testing.T) {
 	if len(weighIns.Items) != 1 || weighIns.Items[0].ID != manual.ID {
 		t.Fatalf("wrong manual filtered results: %+v", weighIns.Items)
 	}
+	var weighInStatistics struct {
+		Items []health.WeighInStatisticsBucket
+	}
+	request("GET", "/v1/weigh-ins/statistics?source=manual&interval=week&timeZone=Europe%2FMadrid", "", ownerCookie, "", 200, &weighInStatistics)
+	if len(weighInStatistics.Items) != 1 || weighInStatistics.Items[0].Start != "2026-12-14" ||
+		weighInStatistics.Items[0].WeightKg != manual.WeightKg {
+		t.Fatalf("unexpected owner weight statistics: %+v", weighInStatistics.Items)
+	}
+	request("GET", "/v1/weigh-ins/statistics?interval=day", "", ownerCookie, "", 200, &weighInStatistics)
+	if len(weighInStatistics.Items) != 1 || weighInStatistics.Items[0].WeightKg != (manual.WeightKg+first.WeightKg)/2 {
+		t.Fatalf("weight statistics did not average both sources: %+v", weighInStatistics.Items)
+	}
+	request("GET", "/v1/weigh-ins/statistics", "", otherCookie, "", 200, &weighInStatistics)
+	if len(weighInStatistics.Items) != 0 {
+		t.Fatalf("weight statistics included another user's weigh-ins: %+v", weighInStatistics.Items)
+	}
+	request("GET", "/v1/weigh-ins/statistics?interval=year", "", ownerCookie, "", 400, nil)
+
 	request("PUT", commentPath, `{"comment":""}`, ownerCookie, "", 200, nil)
 	var cleared health.WeighIn
 	request("GET", firstPath, "", ownerCookie, "", 200, &cleared)

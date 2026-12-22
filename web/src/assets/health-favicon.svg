@@ -9,15 +9,19 @@
       <use href="#tile" x="160"/>
       <use href="#tile" x="240"/>
       <use href="#tile" x="240" y="80"/>
-    </g>
-    <g fill="#8B47DA">
       <use href="#tile" y="80"/>
+    </g>
+    <g fill="#D04A56">
       <use href="#tile" x="80" y="80"/>
       <use href="#tile" x="160" y="80"/>
+      <use href="#tile" x="80" y="160"/>
+      <use href="#tile" x="160" y="160"/>
     </g>
     <g fill="#C07B11">
-      <use href="#tile" x="160" y="160"/>
+      <use href="#tile" y="160"/>
       <use href="#tile" x="240" y="160"/>
+      <use href="#tile" y="240"/>
+      <use href="#tile" x="80" y="240"/>
       <use href="#tile" x="160" y="240"/>
       <use href="#tile" x="240" y="240"/>
     </g>

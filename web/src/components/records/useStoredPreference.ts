@@ -1,4 +1,7 @@
 import { useEffect, useState } from 'react'
+import type { VisibilityState } from '@tanstack/react-table'
+
+import type { ChartInterval } from '../charts/CalendarChartPanel'
 
 export function useStoredPreference<T>(name: string, initialValue: T) {
   const key = `balance:${name}`
@@ -23,5 +26,13 @@ export function useStoredPreference<T>(name: string, initialValue: T) {
 }
 
 export function useRecordView(section: string) {
-  return useStoredPreference<'tiles' | 'table'>(`${section}:view`, 'tiles')
+  const [view, setView] = useStoredPreference<'tiles' | 'table'>(`${section}:view`, 'tiles')
+  const [columnVisibility, setColumnVisibility] = useStoredPreference<VisibilityState>(`${section}:column-visibility`, {})
+  return { view, setView, columnVisibility, setColumnVisibility }
+}
+
+export type RecordViewSettings = ReturnType<typeof useRecordView>
+
+export function useChartInterval(section: string) {
+  return useStoredPreference<ChartInterval>(`${section}:chart-interval`, 'day')
 }

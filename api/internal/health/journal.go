@@ -142,6 +142,15 @@ type WeighIn struct {
 	WeighInInput
 }
 
+type WeighInStatisticsBucket struct {
+	Start    string  `json:"start"`
+	WeightKg float64 `json:"weightKg"`
+}
+
+type WeighInStatisticsRepository interface {
+	ListWeighInStatistics(ctx context.Context, userID, source, interval, timeZone string) ([]WeighInStatisticsBucket, error)
+}
+
 type JournalPage struct {
 	Limit, Offset int
 }

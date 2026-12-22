@@ -35,6 +35,9 @@ async function mockBaseApi(page: Page, authenticated = true) {
       await fulfill(route, undefined, 204)
       return
     }
+    if (['/v1/activities/statistics', '/v1/weigh-ins/statistics'].includes(url.pathname)) {
+      return fulfill(route, { items: [] })
+    }
     if (url.pathname === '/v1/activities') {
       await fulfill(route, { items: [], nextCursor: '' })
       return
@@ -130,9 +133,7 @@ test('manual sync reaches completion and activity filter updates the cursor quer
   await page.getByRole('button', { name: 'Sync now' }).click()
   // The app polls active sync runs every ten seconds.
   await expect(page.getByText('Synced:').first()).toBeVisible({ timeout: 15_000 })
-  await page.getByRole('button', { name: 'Filters', exact: true }).click()
-  await page.getByRole('combobox', { name: 'Activity Type' }).click()
-  await page.getByRole('option', { name: 'Swimming', exact: true }).click()
+  await page.getByRole('button', { name: 'Swimming', exact: true }).click()
   await expect.poll(() => filtered).toBe(true)
 })
 
@@ -159,6 +160,7 @@ test('cardio field choices remain separate in list and detail views', async ({ p
   const settings: { type: string; view: string; fields: string[] }[] = []
   await page.route('**/v1/activities**', async (route) => {
     const url = new URL(route.request().url())
+    if (url.pathname === '/v1/activities/statistics') return fulfill(route, { items: [] })
     await fulfill(route, url.pathname === '/v1/activities' ? { items: [activity], nextCursor: '' } : activity)
   })
   await page.route('**/v1/activity-field-settings', async (route) => {
@@ -210,17 +212,10 @@ test('activity filters and the quick actions button work in both themes', async 
   await expect(help).toHaveCSS('width', helpSize)
   await expect(help).toHaveCSS('height', helpSize)
   await expect(page.getByText('A focused record of every imported workout.')).toHaveCount(0)
-  await page.getByRole('button', { name: 'Filters', exact: true }).click()
-  const activityType = page.getByRole('combobox', { name: 'Activity Type' })
-  await activityType.click()
-  await expect(activityType.locator('..')).toHaveCSS('height', '30px')
-  await page.getByRole('option', { name: 'Running', exact: true }).click()
-  await page.getByRole('option', { name: 'Swimming', exact: true }).click()
-  await expect(page.getByRole('option', { name: 'Running', selected: true })).toBeVisible()
-  await expect(page.getByRole('option', { name: 'Swimming', selected: true })).toBeVisible()
-  await page.keyboard.press('Escape')
-  await page.keyboard.press('Escape')
-  await expect(page.getByRole('button', { name: 'Filters (1 active)' })).toBeVisible()
+  await page.getByRole('button', { name: 'Running', exact: true }).click()
+  await page.getByRole('button', { name: 'Swimming', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Running', pressed: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Swimming', pressed: true })).toBeVisible()
   for (const theme of ['Light', 'Dark']) {
     await page.getByRole('button', { name: 'Menu', exact: true }).click()
     await page.getByRole('button', { name: `${theme} theme` }).click()
@@ -266,7 +261,7 @@ test('section icons open the catalog and mark the active page', async ({ page },
   if (testInfo.project.name.includes('mobile')) await page.setViewportSize({ width: 320, height: 700 })
   await page.goto('/')
   const navigation = page.getByRole('navigation', { name: 'App sections' })
-  await expect(navigation.getByRole('link')).toHaveCount(6)
+  await expect(navigation.getByRole('link')).toHaveCount(5)
   await expect(navigation.getByRole('link', { name: 'Activities', exact: true })).toHaveAttribute('aria-current', 'page')
   const catalog = navigation.getByRole('link', { name: 'Food catalog' })
   if (!testInfo.project.name.includes('mobile')) {
@@ -537,6 +532,20 @@ test('adds a weigh-in and edits a comment on an existing measurement', async ({ 
     await fulfill(route, record)
   })
 
+  await page.route('**/v1/weigh-ins/statistics?**', (route) => {
+    const source = new URL(route.request().url()).searchParams.get('source')
+    const matching = source ? items.filter((item) => item.source === source) : items
+    const weightKg = matching.reduce((sum, item) => sum + item.weightKg, 0) / matching.length
+    return fulfill(route, { items: matching.length ? [{ start: '2026-12-01', weightKg }] : [] })
+  })
+  let deleted = 0
+  await page.route('**/v1/weigh-ins/manual-record', async (route) => {
+    expect(route.request().method()).toBe('DELETE')
+    deleted++
+    items.splice(items.findIndex((item) => item.id === 'manual-record'), 1)
+    await fulfill(route, undefined, 204)
+  })
+
   await page.goto('/')
   await page.getByRole('link', { name: 'Weigh-ins', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Weigh-ins' })).toBeVisible()
@@ -558,9 +567,25 @@ test('adds a weigh-in and edits a comment on an existing measurement', async ({ 
   await expect(page.getByRole('heading', { name: '73 kg' })).toBeVisible()
   await expect(page.getByText(/13\.12\.26, 13:00/)).toBeVisible()
   await expect(page.getByText('Before breakfast At home')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Add weigh-in' })).toHaveCSS('height', '32px')
+  await page.getByRole('button', { name: 'Months' }).click()
+  await expect(page.getByRole('img', { name: /Average weight by month/ })).toBeVisible()
+  await page.reload()
+  await expect(page.getByRole('button', { name: 'Months', pressed: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Delete', exact: true }).click()
+  const deleteDialog = page.getByRole('dialog', { name: 'Delete weigh-in?' })
+  await deleteDialog.getByRole('button', { name: 'Cancel' }).click()
+  expect(deleted).toBe(0)
+  await page.getByRole('button', { name: 'Delete', exact: true }).click()
+  await deleteDialog.getByRole('button', { name: 'Delete weigh-in' }).click()
+  await expect(page.getByText('No weigh-ins recorded yet.')).toBeVisible()
+  await expect(page.getByText('No weigh-ins recorded for this source.')).toBeVisible()
+  expect(deleted).toBe(1)
+
   await page.getByRole('button', { name: 'Home Assistant', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Edit measurement' })).toHaveCount(0)
 
+  await expect(page.getByRole('button', { name: 'Delete', exact: true })).toHaveCount(0)
   const scaleCard = page.getByRole('listitem').filter({ hasText: 'Home Assistant' })
   await scaleCard.getByRole('button', { name: 'Add comment' }).click()
   const edit = page.getByRole('dialog', { name: 'Edit weigh-in comment' })
@@ -592,7 +617,7 @@ test('filters the food catalog and attaches a photo to a product', async ({ page
     if (route.request().method() === 'PUT') {
       uploaded = route.request().postDataJSON() as components['schemas']['FoodPhoto']
       expect(uploaded.data).toMatch(/^\/9j\//)
-      expect(uploaded.additional).toHaveLength(1)
+      expect(uploaded.additional).toHaveLength(3)
       own.hasPhoto = true
       await fulfill(route, undefined, 204)
     } else await fulfill(route, uploaded)
@@ -615,11 +640,18 @@ test('filters the food catalog and attaches a photo to a product', async ({ page
     name: 'apple.png', mimeType: 'image/png',
     buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP438AAAAQBAYDFKhhdAAAAAElFTkSuQmCC', 'base64'),
   }
-  await page.getByLabel('Add photo to My apple').setInputFiles([photo, { ...photo, name: 'second.png' }])
+  await page.getByLabel('Add photo to My apple').setInputFiles([photo, ...['second.png', 'third.png', 'fourth.png'].map((name) => ({ ...photo, name }))])
   await expect(page.getByRole('button', { name: 'View photo 1 of My apple' }).getByRole('img')).toHaveCSS('filter', 'none')
   await page.getByRole('button', { name: 'View photo 2 of My apple' }).click()
   await expect(page.getByRole('dialog')).toBeVisible()
   await expect(page.getByRole('dialog').getByRole('img', { name: 'My apple' })).toHaveCSS('filter', 'none')
+  await page.getByRole('button', { name: 'Close', exact: true }).click()
+  await page.getByRole('button', { name: 'Table view' }).click()
+  const table = page.getByRole('table', { name: 'Food catalog' })
+  await expect(table.getByRole('columnheader').last()).toHaveText('Images')
+  await expect(table.getByRole('img', { name: 'My apple' })).toHaveCount(3)
+  await table.getByRole('button', { name: 'View photo 3 of My apple' }).click()
+  await expect(page.getByRole('dialog').getByRole('img', { name: 'My apple' })).toBeVisible()
 })
 
 test('starts a food pause without an end and finishes it later', async ({ page }) => {
@@ -696,8 +728,40 @@ test('virtual tables fetch more records and retain column width and order', asyn
   await page.reload()
   await expect(table.getByRole('columnheader').first()).toHaveText('Eaten at')
   await expect(resize).toHaveAttribute('aria-valuenow', '252')
+  await page.getByRole('button', { name: 'Table columns' }).click()
+  await page.getByRole('menuitemcheckbox', { name: 'Calories' }).click()
+  await expect(page.getByRole('menuitemcheckbox', { name: 'Calories' })).toHaveAttribute('aria-checked', 'false')
+  await page.keyboard.press('Escape')
+  await expect(table.getByRole('columnheader', { name: /Calories/ })).toHaveCount(0)
+
+  await table.getByRole('button', { name: 'Column options for Meal', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'Move right' }).click()
+  await expect(table.getByRole('columnheader')).toHaveText(['Eaten at', 'Foods', 'Meal'])
+  await page.reload()
+  await expect(table.getByRole('columnheader')).toHaveText(['Eaten at', 'Foods', 'Meal'])
+  await expect(resize).toHaveAttribute('aria-valuenow', '252')
+
+  await page.route('**/v1/food-catalog?**', (route) => fulfill(route, { items: [
+    { id: 'food', name: 'Apple', owned: true, shared: false },
+  ] }))
+  await page.getByRole('link', { name: 'Food catalog' }).click()
+  await page.getByRole('button', { name: 'Table view' }).click()
+  const catalog = page.getByRole('table', { name: 'Food catalog' })
+  await expect(catalog.getByRole('columnheader', { name: /Calories/ })).toBeVisible()
+  await page.getByRole('button', { name: 'Table columns' }).click()
+  await page.getByRole('menuitemcheckbox', { name: 'Type', exact: true }).click()
+  await page.keyboard.press('Escape')
+  await expect(catalog.getByRole('columnheader', { name: /Type/ })).toHaveCount(0)
+  await page.getByRole('link', { name: 'Meals', exact: true }).click()
+  await expect(table.getByRole('columnheader')).toHaveText(['Eaten at', 'Foods', 'Meal'])
   await page.getByRole('button', { name: 'Tile view' }).click()
   await expect(page.getByRole('region', { name: 'Meals tiles' }).getByRole('heading', { name: 'Meal 1', exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Table view' }).click()
+  await expect(table.getByRole('columnheader')).toHaveText(['Eaten at', 'Foods', 'Meal'])
+  await page.getByRole('button', { name: 'Table columns' }).click()
+  await page.getByRole('menuitemcheckbox', { name: 'Calories' }).click()
+  await page.keyboard.press('Escape')
+  await expect(table.getByRole('columnheader', { name: /Calories/ })).toBeVisible()
 })
 
 test('statistics reuse the activity filter and support metrics and calendar intervals', async ({ page }, testInfo) => {
@@ -715,25 +779,32 @@ test('statistics reuse the activity filter and support metrics and calendar inte
   })
 
   await page.goto('/')
-  await page.getByRole('button', { name: 'Filters', exact: true }).click()
-  await page.getByRole('combobox', { name: 'Activity Type' }).click()
-  await page.getByRole('option', { name: 'Strength' }).click()
-  await page.keyboard.press('Escape')
-  await page.keyboard.press('Escape')
-  await page.getByRole('link', { name: 'Activity statistics' }).click()
+  await page.getByRole('button', { name: 'Strength' }).click()
   await expect(page.getByRole('img', { name: /^Activities by day/ })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Filters (1 active)' })).toBeVisible()
   expect(requests).toContain('strength:day')
-  await page.getByRole('combobox', { name: 'Metric' }).click()
+  await page.getByRole('combobox', { name: 'Metrics' }).click()
   await expect(page.getByRole('option', { name: 'Distance' })).toHaveCount(0)
   await page.getByRole('option', { name: 'Calories burned' }).click()
-  await expect(page.getByRole('img', { name: /^Calories burned by day/ })).toBeVisible()
-  await page.screenshot({ path: testInfo.outputPath('activity-statistics.png'), animations: 'disabled' })
+  await page.getByRole('option', { name: 'Training time' }).click()
+  await page.keyboard.press('Escape')
+  const grouped = page.getByRole('img', { name: /^Activities, Calories burned, Training time by/ })
+  await expect(grouped).toBeVisible()
   await page.getByRole('button', { name: 'Weeks' }).click()
-  await expect(page.getByRole('img', { name: /^Calories burned by week/ })).toBeVisible()
+  await expect(grouped).toHaveAttribute('aria-label', /by week/)
   expect(requests).toContain('strength:week')
+  const divider = page.getByRole('separator', { name: 'Resize chart' })
+  const before = Number(await divider.getAttribute('aria-valuenow'))
+  await divider.press('ArrowDown')
+  await expect(divider).toHaveAttribute('aria-valuenow', String(before + 16))
   await page.reload()
-  await expect(page.getByRole('button', { name: 'Filters (1 active)' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Strength', pressed: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Weeks', pressed: true })).toBeVisible()
+  await expect(divider).toHaveAttribute('aria-valuenow', String(before + 16))
+  await expect(grouped).toHaveAttribute('aria-label', /by week/)
+  await page.screenshot({ path: testInfo.outputPath('activity-statistics.png'), animations: 'disabled' })
+  await page.goto('/statistics')
+  await expect(page).toHaveURL('/')
+
 })
 
 test('open Weigh-ins refreshes after Home Assistant sends a measurement', async ({ page }) => {

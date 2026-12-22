@@ -1,4 +1,4 @@
-# Balance of Thoughts web client
+# BalanceXYZ web client
 
 React 19 personal dashboard for the Go API. The application uses only same-origin `/v1` requests and relies on the API's Secure, HttpOnly session cookie. It never stores session tokens, Garmin passwords, MFA codes, challenges, OAuth data, or health API responses in browser storage.
 
@@ -53,10 +53,12 @@ API types in `src/api/schema.d.ts` are generated from `../docs/openapi.yaml`. Re
 
 ## Browser storage
 
-`redux-persist` stores the activity types shared by Activities and Activity
-statistics under `persist:health-hub:ui`. Entries prefixed with `balance:`
-store each section's table or tile selection, column widths and order, catalog
-scope, and weigh-in source. RTK Query keeps API data in memory. Logout clears
+`redux-persist` stores the activity type selection under `persist:health-hub:ui`.
+The same selection drives the Activities chart and list. Entries prefixed with
+`balance:` store each section's table or tile selection, column widths, order and
+visibility, catalog scope, and weigh-in source. The Activities and Weigh-ins
+charts each remember their period and panel height. Activities also remembers
+the selected chart metrics. RTK Query keeps API data in memory. Logout clears
 the API cache and resets the activity types after the server session is revoked.
 
 ## Production deployment
