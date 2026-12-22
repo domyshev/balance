@@ -256,7 +256,7 @@ export function WeighInsPage() {
         height: recordControlHeight, minHeight: 0, minWidth: 0, flexShrink: 0, whiteSpace: 'nowrap',
         px: { xs: 0.75, sm: 1.5 }, fontSize: { xs: '0.625rem', sm: '0.8125rem' },
       }}>Add weigh-in</Button>
-      <Stack direction="row" sx={{ alignItems: 'center', ml: 'auto', gap: { xs: '6px', sm: '32px' } }}>
+      <Stack direction="row" sx={{ alignItems: 'center', ml: 'auto', gap: '6px', '@media (min-width: 390px)': { gap: '32px' } }}>
         <ToggleButtonGroup exclusive size="small" value={source} aria-label="Weigh-in source"
           onChange={(_event, value: typeof source | null) => { if (value) setSource(value) }}
           sx={{ '& .MuiToggleButton-root': {
@@ -265,7 +265,10 @@ export function WeighInsPage() {
           } }}>
           <ToggleButton value="all">All</ToggleButton>
           <ToggleButton value="manual">Manual</ToggleButton>
-          <ToggleButton value="home_assistant">Home Assistant</ToggleButton>
+          <ToggleButton value="home_assistant" aria-label="Home Assistant" title="Home Assistant">
+            <Box component="span" sx={{ '@media (max-width: 374px)': { display: 'none' } }}>Home Assistant</Box>
+            <Box component="span" sx={{ '@media (min-width: 375px)': { display: 'none' } }}>HA</Box>
+          </ToggleButton>
         </ToggleButtonGroup>
         <RecordViewToggle settings={view} columns={columns} />
       </Stack>
