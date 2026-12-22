@@ -5,6 +5,7 @@ import { useDispatch } from 'react-redux'
 import ArrowForwardRounded from '@mui/icons-material/ArrowForwardRounded'
 import { Alert, Box, Button, Card, CardContent, CircularProgress, Stack, TextField, Typography } from '@mui/material'
 
+import { mockMode } from '../../api/mockMode'
 import { healthApi, useRequestCodeMutation, useVerifyCodeMutation } from '../../api/healthApi'
 import { apiRequest } from '../../api/client'
 import { appName } from '../../appName'
@@ -21,7 +22,6 @@ function requestErrorMessage(error: unknown) {
 
 export function LoginPage() {
   const dispatch = useDispatch<AppDispatch>()
-  const mockMode = import.meta.env.DEV && (import.meta.env.MODE === 'dev-mock' || import.meta.env.MODE === 'dev-mock-agent')
   const [email, setEmail] = useState('')
   const [mockPending, setMockPending] = useState(false)
   const [mockError, setMockError] = useState(false)

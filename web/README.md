@@ -23,7 +23,7 @@ Start the mock API in a separate terminal before opening the mock frontend.
 Enter any valid email, such as `demo@example.test`, and select **Sign in**.
 The email-only route is available through the local mock frontend. The production
 API still requires a one-time email code. The mock uses one shared synthetic
-dataset and clears its changes on restart. It supports the dashboard, journal, weigh-ins,
+dataset and clears its changes on restart. It supports activities and statistics, journal, weigh-ins,
 catalog, photo attachments and help notes. Garmin and token issuance require
 the real API.
 
@@ -53,7 +53,11 @@ API types in `src/api/schema.d.ts` are generated from `../docs/openapi.yaml`. Re
 
 ## Browser storage
 
-`redux-persist` stores only the versioned activity-filter preference under the `persist:health-hub:ui` key. RTK Query cache and all user/API data remain in memory. Logout resets the API cache and the persisted UI preference after the server session is revoked.
+`redux-persist` stores the activity types shared by Activities and Activity
+statistics under `persist:health-hub:ui`. Entries prefixed with `balance:`
+store each section's table or tile selection, column widths and order, catalog
+scope, and weigh-in source. RTK Query keeps API data in memory. Logout clears
+the API cache and resets the activity types after the server session is revoked.
 
 ## Production deployment
 

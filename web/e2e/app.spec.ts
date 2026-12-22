@@ -130,7 +130,9 @@ test('manual sync reaches completion and activity filter updates the cursor quer
   await page.getByRole('button', { name: 'Sync now' }).click()
   // The app polls active sync runs every ten seconds.
   await expect(page.getByText('Synced:').first()).toBeVisible({ timeout: 15_000 })
-  await page.getByRole('checkbox', { name: 'Swimming', exact: true }).click()
+  await page.getByRole('button', { name: 'Filters', exact: true }).click()
+  await page.getByRole('combobox', { name: 'Activity Type' }).click()
+  await page.getByRole('option', { name: 'Swimming', exact: true }).click()
   await expect.poll(() => filtered).toBe(true)
 })
 
@@ -200,7 +202,7 @@ test('theme choice persists after reload', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Light theme' })).toHaveAttribute('aria-pressed', 'true')
 })
 
-test('activity chips and the quick actions button work in both themes', async ({ page }, testInfo) => {
+test('activity filters and the quick actions button work in both themes', async ({ page }, testInfo) => {
   await mockBaseApi(page)
   await page.goto('/')
   const help = page.getByRole('button', { name: 'Quick actions. Drag to move' })
@@ -208,10 +210,17 @@ test('activity chips and the quick actions button work in both themes', async ({
   await expect(help).toHaveCSS('width', helpSize)
   await expect(help).toHaveCSS('height', helpSize)
   await expect(page.getByText('A focused record of every imported workout.')).toHaveCount(0)
-  await page.getByRole('checkbox', { name: 'Running', exact: true }).click()
-  await page.getByRole('checkbox', { name: 'Swimming', exact: true }).click()
-  await expect(page.getByRole('checkbox', { name: 'Running', exact: true })).toBeChecked()
-  await expect(page.getByRole('checkbox', { name: 'Swimming', exact: true })).toBeChecked()
+  await page.getByRole('button', { name: 'Filters', exact: true }).click()
+  const activityType = page.getByRole('combobox', { name: 'Activity Type' })
+  await activityType.click()
+  await expect(activityType.locator('..')).toHaveCSS('height', '30px')
+  await page.getByRole('option', { name: 'Running', exact: true }).click()
+  await page.getByRole('option', { name: 'Swimming', exact: true }).click()
+  await expect(page.getByRole('option', { name: 'Running', selected: true })).toBeVisible()
+  await expect(page.getByRole('option', { name: 'Swimming', selected: true })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('button', { name: 'Filters (1 active)' })).toBeVisible()
   for (const theme of ['Light', 'Dark']) {
     await page.getByRole('button', { name: 'Menu', exact: true }).click()
     await page.getByRole('button', { name: `${theme} theme` }).click()
@@ -251,20 +260,22 @@ test('quick actions button uses the requested size and stays within the viewport
   expect(moved!.x + moved!.width).toBeLessThanOrEqual(page.viewportSize()!.width)
 })
 
-test('section picker opens the catalog from the current page title', async ({ page }, testInfo) => {
+test('section icons open the catalog and mark the active page', async ({ page }, testInfo) => {
   await mockBaseApi(page)
   await page.route('**/v1/food-catalog?**', (route) => fulfill(route, { items: [] }))
   if (testInfo.project.name.includes('mobile')) await page.setViewportSize({ width: 320, height: 700 })
   await page.goto('/')
   const navigation = page.getByRole('navigation', { name: 'App sections' })
-  await expect(navigation.getByRole('img')).toHaveCount(0)
-  await expect(navigation.getByText('»', { exact: true })).toHaveCount(0)
-  await expect(navigation.getByRole('heading', { name: 'Activities' })).toHaveAttribute('aria-current', 'page')
-  await expect(navigation).toHaveCSS('font-size', '16px')
-  await navigation.getByRole('button', { name: 'Activities' }).click()
-  await page.getByRole('menuitem', { name: 'Food catalog' }).click()
+  await expect(navigation.getByRole('link')).toHaveCount(6)
+  await expect(navigation.getByRole('link', { name: 'Activities', exact: true })).toHaveAttribute('aria-current', 'page')
+  const catalog = navigation.getByRole('link', { name: 'Food catalog' })
+  if (!testInfo.project.name.includes('mobile')) {
+    await catalog.hover()
+    await expect(page.getByRole('tooltip')).toHaveText('Food catalog')
+  }
+  await catalog.click()
   await expect(page).toHaveURL('/food-catalog')
-  await expect(navigation.getByRole('heading', { name: 'Food catalog' })).toHaveAttribute('aria-current', 'page')
+  await expect(catalog).toHaveAttribute('aria-current', 'page')
 })
 
 test('activity icons have no background and follow the selected theme', async ({ page }) => {
@@ -485,8 +496,7 @@ test('records a meal and a food pause, then opens the food catalog', async ({ pa
   await expect(page.getByText('Europe/Madrid')).toHaveCount(2)
   await expect(page.getByText(/14\.12\.26, 19:35 GMT\+1/)).toBeVisible()
 
-  await page.getByRole('button', { name: 'Food pauses' }).click()
-  await page.getByRole('menuitem', { name: 'Food catalog' }).click()
+  await page.getByRole('link', { name: 'Food catalog', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Tomato' })).toBeVisible()
   await expect(page.getByText('18 kcal per 100 g')).toBeVisible()
 })
@@ -528,8 +538,7 @@ test('adds a weigh-in and edits a comment on an existing measurement', async ({ 
   })
 
   await page.goto('/')
-  await page.getByRole('button', { name: 'Activities', exact: true }).click()
-  await page.getByRole('menuitem', { name: 'Weigh-ins' }).click()
+  await page.getByRole('link', { name: 'Weigh-ins', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Weigh-ins' })).toBeVisible()
 
   await page.getByRole('button', { name: 'Add weigh-in' }).click()
@@ -650,4 +659,95 @@ test('starts a food pause without an end and finishes it later', async ({ page }
   await finish.getByLabel('Ended at time').fill('08:51')
   await finish.getByRole('button', { name: 'Save' }).click()
   await expect(page.getByRole('heading', { name: '14 h' })).toBeVisible()
+})
+
+test('virtual tables fetch more records and retain column width and order', async ({ page }) => {
+  await mockBaseApi(page)
+  const offsets: number[] = []
+  const records = Array.from({ length: 44 }, (_, index) => ({
+    id: `meal-${index}`, name: `Meal ${index + 1}`, eatenAt: '2026-12-20T08:30:00Z',
+    calories: { knownKcal: 125, complete: true }, items: [],
+  }))
+  await page.route('**/v1/meals?**', (route) => {
+    const params = new URL(route.request().url()).searchParams
+    const offset = Number(params.get('offset'))
+    offsets.push(offset)
+    return fulfill(route, { items: records.slice(offset, offset + Number(params.get('limit'))) })
+  })
+
+  await page.goto('/meals')
+  await page.getByRole('button', { name: 'Table view' }).click()
+  const table = page.getByRole('table', { name: 'Meals' })
+  const scrollArea = page.getByRole('region', { name: 'Meals table scroll area' })
+  await expect(table.getByRole('button', { name: 'Meal 1', exact: true })).toBeVisible()
+  expect(await table.getByRole('row').count()).toBeLessThan(21)
+  await scrollArea.press('End')
+  await expect.poll(() => offsets).toContain(20)
+  await scrollArea.press('Home')
+
+  const resize = table.getByRole('separator', { name: 'Resize Meal', exact: true })
+  await resize.focus()
+  await resize.press('ArrowRight')
+  await expect(resize).toHaveAttribute('aria-valuenow', '252')
+
+  await table.getByRole('button', { name: 'Column options for Meal', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'Move right' }).click()
+  await expect(table.getByRole('columnheader').first()).toHaveText('Eaten at')
+  await page.reload()
+  await expect(table.getByRole('columnheader').first()).toHaveText('Eaten at')
+  await expect(resize).toHaveAttribute('aria-valuenow', '252')
+  await page.getByRole('button', { name: 'Tile view' }).click()
+  await expect(page.getByRole('region', { name: 'Meals tiles' }).getByRole('heading', { name: 'Meal 1', exact: true })).toBeVisible()
+})
+
+test('statistics reuse the activity filter and support metrics and calendar intervals', async ({ page }, testInfo) => {
+  await page.clock.setFixedTime(new Date('2026-12-22T12:00:00Z'))
+  await mockBaseApi(page)
+  const requests: string[] = []
+  await page.route('**/v1/activities/statistics?**', (route) => {
+    const params = new URL(route.request().url()).searchParams
+    requests.push(`${params.get('type')}:${params.get('interval')}`)
+    const start = params.get('interval') === 'week' ? '2026-12-14' : '2026-12-18'
+    return fulfill(route, { items: [
+      { start, count: 2, caloriesKcal: 450, trainingDurationS: 3600, elapsedDurationS: 4200 },
+      { start: '2026-12-21', count: 1, caloriesKcal: 140 },
+    ] })
+  })
+
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Filters', exact: true }).click()
+  await page.getByRole('combobox', { name: 'Activity Type' }).click()
+  await page.getByRole('option', { name: 'Strength' }).click()
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Escape')
+  await page.getByRole('link', { name: 'Activity statistics' }).click()
+  await expect(page.getByRole('img', { name: /^Activities by day/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Filters (1 active)' })).toBeVisible()
+  expect(requests).toContain('strength:day')
+  await page.getByRole('combobox', { name: 'Metric' }).click()
+  await expect(page.getByRole('option', { name: 'Distance' })).toHaveCount(0)
+  await page.getByRole('option', { name: 'Calories burned' }).click()
+  await expect(page.getByRole('img', { name: /^Calories burned by day/ })).toBeVisible()
+  await page.screenshot({ path: testInfo.outputPath('activity-statistics.png'), animations: 'disabled' })
+  await page.getByRole('button', { name: 'Weeks' }).click()
+  await expect(page.getByRole('img', { name: /^Calories burned by week/ })).toBeVisible()
+  expect(requests).toContain('strength:week')
+  await page.reload()
+  await expect(page.getByRole('button', { name: 'Filters (1 active)' })).toBeVisible()
+})
+
+test('open Weigh-ins refreshes after Home Assistant sends a measurement', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-12-22T12:00:00Z') })
+  await mockBaseApi(page)
+  let received = false
+  await page.route('**/v1/weigh-ins?**', (route) => fulfill(route, { items: received ? [{
+    id: 'scale-event', weightKg: 72.3, source: 'home_assistant', measuredAt: '2026-12-22T11:59:00Z', composition: {},
+  }] : [] }))
+
+  await page.goto('/weigh-ins')
+  await expect(page.getByText('No weigh-ins recorded yet.')).toBeVisible()
+  received = true
+  await page.clock.fastForward(30_500)
+  const measurement = page.getByRole('listitem').filter({ hasText: 'Home Assistant' })
+  await expect(measurement.getByRole('heading', { name: '72.3 kg' })).toBeVisible()
 })

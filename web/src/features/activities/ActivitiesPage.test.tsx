@@ -39,19 +39,23 @@ describe('activities', () => {
     }))
     const user = userEvent.setup()
     render(<ActivitiesPage />, { wrapper: TestProviders })
-    await user.click(screen.getByRole('checkbox', { name: 'Running' }))
-    await user.click(screen.getByRole('checkbox', { name: 'Swimming' }))
+    await user.click(screen.getByRole('button', { name: 'Filters' }))
+    await user.click(screen.getByRole('combobox', { name: 'Activity Type' }))
+    await user.click(screen.getByRole('option', { name: 'Running' }))
+    await user.click(screen.getByRole('option', { name: 'Swimming' }))
     await waitFor(() => expect(urls.some((url) => new URL(url, 'http://localhost').searchParams.get('type') === 'running,swimming')).toBe(true))
-    expect(screen.getByRole('checkbox', { name: 'Running' })).toBeChecked()
-    expect(screen.getByRole('checkbox', { name: 'Swimming' })).toBeChecked()
-    await user.click(screen.getByRole('checkbox', { name: 'Running' }))
-    expect(screen.getByRole('checkbox', { name: 'Running' })).not.toBeChecked()
-    await user.click(screen.getByRole('checkbox', { name: 'All' }))
-    expect(screen.getByRole('checkbox', { name: 'All' })).toBeChecked()
-    expect(screen.getByRole('checkbox', { name: 'Swimming' })).not.toBeChecked()
+    expect(screen.getByRole('option', { name: 'Running', selected: true })).toBeInTheDocument()
+    expect(screen.getByRole('option', { name: 'Swimming', selected: true })).toBeInTheDocument()
+    await user.click(screen.getByRole('option', { name: 'Running' }))
+    expect(screen.getByRole('option', { name: 'Running', selected: false })).toBeInTheDocument()
+    await waitFor(() => expect(new URL(urls.at(-1)!, 'http://localhost').searchParams.get('type')).toBe('swimming'))
+    await user.click(screen.getByRole('option', { name: 'Swimming' }))
+    expect(screen.queryAllByRole('option', { selected: true })).toHaveLength(0)
+    await user.keyboard('{Escape}{Escape}')
+    expect(screen.getByRole('button', { name: 'Filters' })).toBeInTheDocument()
   })
 
-  it('filters by activity type and appends cursor pages', async () => {
+  it('appends cursor pages as the viewport reaches the end', async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input)
       if (url.includes('cursor=next-page')) return page('Evening swim', '')
@@ -69,9 +73,6 @@ describe('activities', () => {
     await user.unhover(icon)
     expect(screen.getAllByText(/420 kcal/i).length).toBeGreaterThan(0)
     expect(screen.getAllByText(/pool · 1:40 \/100m/i).length).toBeGreaterThan(0)
-    await user.click(screen.getByRole('checkbox', { name: 'Swimming' }))
-    await user.click(await screen.findByRole('button', { name: /load more/i }))
-
     expect(await screen.findByRole('img', { name: 'Evening swim' })).toBeInTheDocument()
     expect(screen.getByRole('img', { name: 'Morning swim' })).toBeInTheDocument()
     await waitFor(() => {
@@ -85,6 +86,7 @@ describe('activities', () => {
       const url = String(input)
       requestedUrls.push(url)
       if (url.includes('type=running')) return page('Filtered run', '')
+      if (url.includes('cursor=all-next')) return page('Another unfiltered activity', '')
       return page('Unfiltered activity', 'all-next')
     })
     vi.stubGlobal('fetch', fetchMock)
@@ -93,7 +95,10 @@ describe('activities', () => {
     render(<ActivitiesPage />, { wrapper: TestProviders })
 
     expect(await screen.findByRole('img', { name: 'Unfiltered activity' })).toBeInTheDocument()
-    await user.click(screen.getByRole('checkbox', { name: 'Running' }))
+    await user.click(screen.getByRole('button', { name: 'Filters' }))
+    await user.click(screen.getByRole('combobox', { name: 'Activity Type' }))
+    await user.click(screen.getByRole('option', { name: 'Running' }))
+    await user.keyboard('{Escape}{Escape}')
     expect(await screen.findByRole('img', { name: 'Filtered run' })).toBeInTheDocument()
 
     expect(requestedUrls.some((url) => url.includes('type=running') && url.includes('cursor=all-next'))).toBe(false)
@@ -143,7 +148,10 @@ describe('activities', () => {
     render(<ActivitiesPage />, { wrapper: TestProviders })
 
     expect(await screen.findByText('No activities yet')).toBeInTheDocument()
-    await user.click(screen.getByRole('checkbox', { name: 'Cycling' }))
+    await user.click(screen.getByRole('button', { name: 'Filters' }))
+    await user.click(screen.getByRole('combobox', { name: 'Activity Type' }))
+    await user.click(screen.getByRole('option', { name: 'Cycling' }))
+    await user.keyboard('{Escape}{Escape}')
 
     expect(await screen.findByText('No cycling activities')).toBeInTheDocument()
     expect(screen.getByText(/choose another filter/i)).toBeInTheDocument()

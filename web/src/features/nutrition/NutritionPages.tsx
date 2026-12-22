@@ -1,46 +1,40 @@
 import { useState, type ReactNode } from 'react'
-import { Alert, Box, Button, Card, CardContent, CircularProgress, Stack, TextField, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material'
+import { Box, Button, Card, CardContent, Dialog, DialogContent, DialogTitle, Stack, TextField, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material'
 
-import { useGetFoodCatalogQuery, useGetFoodPausesQuery, useGetMealsQuery, useGetWeighInsQuery, type CatalogScope, type FoodPause, type FoodPortion, type WeighIn } from '../../api/healthApi'
+import {
+  journalItems, useBrowseFoodCatalogInfiniteQuery, useGetFoodPausesInfiniteQuery, useGetMealsInfiniteQuery, useGetWeighInsInfiniteQuery,
+  type CatalogScope, type FoodCatalogItem, type FoodPause, type FoodPortion, type Meal, type WeighIn,
+} from '../../api/healthApi'
+import { mockMode } from '../../api/mockMode'
+import { RecordViews, RecordViewToggle, type RecordColumn } from '../../components/records/RecordViews'
+import { useRecordView, useStoredPreference } from '../../components/records/useStoredPreference'
 import { CatalogDetails } from './CatalogDetails'
 import { FoodPhoto } from './FoodPhoto'
 import { FoodPauseDialog, WeighInDialog } from './JournalDialogs'
 import { displayDateTime } from './time'
-
-const pageSize = 20
-
-function JournalList<T extends { id: string }>({ items, renderItem, emptyMessage, loading, failed, retry, page, setPage }: {
-  items?: T[]
-  renderItem: (item: T) => ReactNode
-  emptyMessage: string
-  loading: boolean
-  failed: boolean
-  retry: () => void
-  page: number
-  setPage: (page: number) => void
-}) {
-  return <Stack spacing={2} sx={{ maxWidth: 760, mx: 'auto', pb: 8 }} aria-busy={loading}>
-    {failed && <Alert severity="error" action={<Button onClick={retry}>Retry</Button>}>Could not load this list.</Alert>}
-    {!items && loading && <CircularProgress size={26} aria-label="Loading entries" />}
-    {!failed && items?.length === 0 && <Typography color="text.secondary">{emptyMessage}</Typography>}
-    {items && items.length > 0 && <Stack component="ul" spacing={1.5} sx={{ p: 0, m: 0, listStyle: 'none' }}>
-      {items.slice(0, pageSize).map((item) => <Card component="li" variant="outlined" key={item.id}>
-        <CardContent>{renderItem(item)}</CardContent>
-      </Card>)}
-    </Stack>}
-    {(page > 0 || (items?.length ?? 0) > pageSize) && <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-      <Button disabled={page === 0 || loading} onClick={() => setPage(page - 1)}>Previous</Button>
-      <Typography variant="body2">Page {page + 1}</Typography>
-      <Button disabled={(items?.length ?? 0) <= pageSize || loading} onClick={() => setPage(page + 1)}>Next</Button>
-    </Stack>}
-  </Stack>
-}
 
 const numbers = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 })
 
 function calorieLabel(calories: FoodPortion['calories']) {
   if (calories.complete) return `${numbers.format(calories.knownKcal)} kcal`
   return calories.knownKcal > 0 ? `${numbers.format(calories.knownKcal)} kcal known` : 'Calories unknown'
+}
+
+function JournalTile({ children }: { children: ReactNode }) {
+  return <Card variant="outlined" sx={{ height: '100%' }}><CardContent>{children}</CardContent></Card>
+}
+
+function EmptyJournal({ children }: { children: ReactNode }) {
+  return <Typography color="text.secondary">{children}</Typography>
+}
+
+function EntryDetails({ name, children, onClose }: { name: string; children: ReactNode; onClose: () => void }) {
+  return <Dialog open onClose={onClose} fullWidth maxWidth="sm" aria-labelledby="entry-details-title">
+    <DialogTitle id="entry-details-title" sx={{ display: 'flex', justifyContent: 'space-between', gap: 1 }}>
+      {name}<Button onClick={onClose} size="small">Close</Button>
+    </DialogTitle>
+    <DialogContent>{children}</DialogContent>
+  </Dialog>
 }
 
 function Portions({ portions, photoPath, editable }: { portions: FoodPortion[]; photoPath: string; editable: boolean }) {
@@ -54,18 +48,39 @@ function Portions({ portions, photoPath, editable }: { portions: FoodPortion[]; 
   </Stack>
 }
 
+function mealName(meal: Meal) {
+  return meal.name || meal.items.map((item) => item.food.name).join(', ') || 'Meal'
+}
+
+function MealContent({ meal }: { meal: Meal }) {
+  return <>
+    <Typography variant="body2" color="text.secondary"><time dateTime={meal.eatenAt}>{displayDateTime(meal.eatenAt)}</time></Typography>
+    <Typography sx={{ mt: 1, fontWeight: 700 }}>{calorieLabel(meal.calories)}</Typography>
+    <FoodPhoto path={`/v1/meals/${meal.id}/photo`} name={meal.name || 'Meal'} hasPhoto={meal.hasPhoto} editable />
+    <Portions portions={meal.items} photoPath={`/v1/meals/${meal.id}/items`} editable />
+  </>
+}
+
 export function MealsPage() {
-  const [page, setPage] = useState(0)
-  const { currentData, isFetching, isError, refetch } = useGetMealsQuery({ limit: pageSize + 1, offset: page * pageSize }, { refetchOnMountOrArgChange: true })
-  return <JournalList items={currentData?.items} emptyMessage="No meals recorded yet." loading={isFetching} failed={isError}
-    retry={() => void refetch()} page={page} setPage={setPage} renderItem={(meal) => <>
-      <Typography component="h2" variant="h6" sx={{ overflowWrap: 'anywhere' }}>{meal.name || meal.items.map((item) => item.food.name).join(', ') || 'Meal'}</Typography>
-      <Typography variant="body2" color="text.secondary"><time dateTime={meal.eatenAt}>{displayDateTime(meal.eatenAt)}</time></Typography>
-      <Typography sx={{ mt: 1, fontWeight: 700 }}>{calorieLabel(meal.calories)}</Typography>
-      <FoodPhoto path={`/v1/meals/${meal.id}/photo`} name={meal.name || 'Meal'} hasPhoto={meal.hasPhoto} editable />
-      <Portions portions={meal.items} photoPath={`/v1/meals/${meal.id}/items`} editable />
-    </>}
-  />
+  const [view, setView] = useRecordView('meals')
+  const [selected, setSelected] = useState<string>()
+  const query = useGetMealsInfiniteQuery(undefined, { refetchOnMountOrArgChange: true })
+  const meal = query.currentData?.pages.flatMap((page) => page.items).find(({ id }) => id === selected)
+  const columns: RecordColumn<Meal>[] = [
+    { id: 'name', header: 'Meal', size: 240, render: (meal) => <Button size="small" onClick={() => setSelected(meal.id)} sx={{ textAlign: 'left' }}>{mealName(meal)}</Button> },
+    { id: 'date', header: 'Eaten at', size: 180, render: ({ eatenAt }) => displayDateTime(eatenAt) },
+    { id: 'calories', header: 'Calories', render: ({ calories }) => calorieLabel(calories) },
+    { id: 'items', header: 'Foods', size: 260, render: ({ items }) => items.map(({ food }) => food.name).join(', ') },
+  ]
+  return <>
+    <Stack direction="row" sx={{ mb: 2 }}><RecordViewToggle view={view} onChange={setView} /></Stack>
+    <RecordViews section="meals" label="Meals" view={view} query={query} pageItems={journalItems} columns={columns}
+      empty={<EmptyJournal>No meals recorded yet.</EmptyJournal>} renderTile={(meal) => <JournalTile>
+        <Typography component="h2" variant="h6" sx={{ overflowWrap: 'anywhere' }}>{mealName(meal)}</Typography>
+        <MealContent meal={meal} />
+      </JournalTile>} />
+    {meal && <EntryDetails name={mealName(meal)} onClose={() => setSelected(undefined)}><MealContent meal={meal} /></EntryDetails>}
+  </>
 }
 
 function durationLabel(start: string, end: string) {
@@ -76,108 +91,158 @@ function durationLabel(start: string, end: string) {
 }
 
 export function FoodPausesPage() {
-  const [page, setPage] = useState(0)
+  const [view, setView] = useRecordView('food-pauses')
   const [finishing, setFinishing] = useState<FoodPause>()
-  const { currentData, isFetching, isError, refetch } = useGetFoodPausesQuery({ limit: pageSize + 1, offset: page * pageSize }, { refetchOnMountOrArgChange: true })
-  return <><JournalList items={currentData?.items} emptyMessage="No food pauses recorded yet." loading={isFetching} failed={isError}
-    retry={() => void refetch()} page={page} setPage={setPage} renderItem={(pause) => <>
-      <Typography component="h2" variant="h6">{pause.endedAt ? durationLabel(pause.startedAt, pause.endedAt) : 'In progress'}</Typography>
-      <Box component="dl" sx={{ display: 'grid', gridTemplateColumns: 'max-content 1fr', columnGap: 2, rowGap: 0.5, my: 1, '& dd': { m: 0 } }}>
-        <Typography component="dt" variant="body2" color="text.secondary">Started</Typography>
-        <Typography component="dd" variant="body2"><time dateTime={pause.startedAt}>{displayDateTime(pause.startedAt, pause.timeZone)}</time></Typography>
-        {pause.endedAt && <>
-          <Typography component="dt" variant="body2" color="text.secondary">Ended</Typography>
-          <Typography component="dd" variant="body2"><time dateTime={pause.endedAt}>{displayDateTime(pause.endedAt, pause.timeZone)}</time></Typography>
-        </>}
-      </Box>
-      <Typography variant="caption" color="text.secondary">{pause.timeZone}</Typography>
-      {!pause.endedAt && <Box sx={{ mt: 1 }}><Button size="small" onClick={() => setFinishing(pause)}>Finish pause</Button></Box>}
-    </>}
-  />
-  {finishing && <FoodPauseDialog record={finishing} onClose={() => setFinishing(undefined)} onSaved={() => setFinishing(undefined)} />}
+  const query = useGetFoodPausesInfiniteQuery(undefined, { refetchOnMountOrArgChange: true })
+  const columns: RecordColumn<FoodPause>[] = [
+    { id: 'duration', header: 'Duration', render: ({ startedAt, endedAt }) => endedAt ? durationLabel(startedAt, endedAt) : 'In progress' },
+    { id: 'start', header: 'Started', size: 180, render: ({ startedAt, timeZone }) => displayDateTime(startedAt, timeZone) },
+    { id: 'end', header: 'Ended', size: 180, render: ({ endedAt, timeZone }) => endedAt && displayDateTime(endedAt, timeZone) },
+    { id: 'zone', header: 'Time zone', size: 160, render: ({ timeZone }) => timeZone },
+    { id: 'actions', header: 'Actions', size: 138, render: (pause) => !pause.endedAt && <Button size="small" onClick={() => setFinishing(pause)}>Finish pause</Button> },
+  ]
+  return <>
+    <Stack direction="row" sx={{ mb: 2 }}><RecordViewToggle view={view} onChange={setView} /></Stack>
+    <RecordViews section="food-pauses" label="Food pauses" view={view} query={query} pageItems={journalItems} columns={columns}
+      empty={<EmptyJournal>No food pauses recorded yet.</EmptyJournal>} renderTile={(pause) => <JournalTile>
+        <Typography component="h2" variant="h6">{pause.endedAt ? durationLabel(pause.startedAt, pause.endedAt) : 'In progress'}</Typography>
+        <Box component="dl" sx={{ display: 'grid', gridTemplateColumns: 'max-content 1fr', columnGap: 2, rowGap: 0.5, my: 1, '& dd': { m: 0 } }}>
+          <Typography component="dt" variant="body2" color="text.secondary">Started</Typography>
+          <Typography component="dd" variant="body2"><time dateTime={pause.startedAt}>{displayDateTime(pause.startedAt, pause.timeZone)}</time></Typography>
+          {pause.endedAt && <>
+            <Typography component="dt" variant="body2" color="text.secondary">Ended</Typography>
+            <Typography component="dd" variant="body2"><time dateTime={pause.endedAt}>{displayDateTime(pause.endedAt, pause.timeZone)}</time></Typography>
+          </>}
+        </Box>
+        <Typography variant="caption" color="text.secondary">{pause.timeZone}</Typography>
+        {!pause.endedAt && <Box sx={{ mt: 1 }}><Button size="small" onClick={() => setFinishing(pause)}>Finish pause</Button></Box>}
+      </JournalTile>} />
+    {finishing && <FoodPauseDialog record={finishing} onClose={() => setFinishing(undefined)} onSaved={() => setFinishing(undefined)} />}
+  </>
+}
+
+function catalogEnergy(food: FoodCatalogItem) {
+  if (food.recipe) {
+    return calorieLabel({
+      knownKcal: food.recipe.ingredients.reduce((total, item) => total + item.calories.knownKcal, 0),
+      complete: food.recipe.ingredients.every((item) => item.calories.complete),
+    })
+  }
+  const energy = food.energy
+  if (!energy) return 'Calories unknown'
+  const kcal = energy.unit === 'g' ? energy.kcal * 100 / energy.amount : energy.kcal
+  return `${numbers.format(kcal)} kcal per ${energy.unit === 'g' ? 100 : numbers.format(energy.amount)} ${energy.unit}`
+}
+
+function CatalogContent({ food }: { food: FoodCatalogItem }) {
+  return <>
+    <Typography color="text.secondary" variant="body2">{food.recipe ? 'Dish' : 'Ingredient'}{food.shared ? ' · Shared' : ''}</Typography>
+    <FoodPhoto path={`/v1/food-catalog/${food.id}/photo`} name={food.name} hasPhoto={food.hasPhoto} editable={food.owned} />
+    <Typography variant="body2" sx={{ mt: 1 }}>{food.recipe && `Yield ${numbers.format(food.recipe.yield.amount)} ${food.recipe.yield.unit} · `}{catalogEnergy(food)}</Typography>
+    {food.recipe && <Portions portions={food.recipe.ingredients} photoPath={`/v1/food-catalog/${food.id}/ingredients`} editable={food.owned} />}
+    <CatalogDetails details={food.details} editable={food.owned} id={food.id} />
   </>
 }
 
 export function FoodCatalogPage() {
-  const [page, setPage] = useState(0)
+  const [view, setView] = useRecordView('food-catalog')
+  const [scope, setScope] = useStoredPreference<CatalogScope>('food-catalog:scope', 'all')
   const [search, setSearch] = useState('')
   const [query, setQuery] = useState('')
-  const [scope, setScope] = useState<CatalogScope>('all')
-  const { currentData, isFetching, isError, refetch } = useGetFoodCatalogQuery({ limit: pageSize + 1, offset: page * pageSize, query, scope }, { refetchOnMountOrArgChange: true })
+  const [selected, setSelected] = useState<string>()
+  const catalog = useBrowseFoodCatalogInfiniteQuery({ query, scope }, { refetchOnMountOrArgChange: true })
+  const food = catalog.currentData?.pages.flatMap((page) => page.items).find(({ id }) => id === selected)
+  const columns: RecordColumn<FoodCatalogItem>[] = [
+    { id: 'name', header: 'Name', size: 240, render: (food) => <Button size="small" onClick={() => setSelected(food.id)} sx={{ textAlign: 'left' }}>{food.name}</Button> },
+    { id: 'type', header: 'Type', render: (food) => food.recipe ? 'Dish' : 'Ingredient' },
+    { id: 'sharing', header: 'Shared', size: 100, render: (food) => food.shared ? 'Yes' : 'No' },
+    { id: 'calories', header: 'Calories', size: 200, render: catalogEnergy },
+  ]
   return <>
-    <Stack spacing={1.5} sx={{ maxWidth: 760, mx: 'auto', mb: 2 }}>
+    <Stack spacing={1.5} sx={{ mb: 2 }}>
       <Stack component="form" direction="row" spacing={1} onSubmit={(event) => {
         event.preventDefault()
-        setPage(0)
         setQuery(search.trim())
       }}>
         <TextField fullWidth size="small" type="search" label="Find dishes or ingredients" value={search} onChange={(event) => setSearch(event.target.value)} slotProps={{ htmlInput: { maxLength: 200 } }} />
         <Button type="submit" variant="outlined">Search</Button>
       </Stack>
-      <ToggleButtonGroup exclusive size="small" value={scope} aria-label="Catalog scope"
-        onChange={(_event, value: CatalogScope | null) => { if (value) { setScope(value); setPage(0) } }}>
-        <ToggleButton value="all">All products</ToggleButton>
-        <ToggleButton value="shared">Shared</ToggleButton>
-        <ToggleButton value="mine">My products</ToggleButton>
-      </ToggleButtonGroup>
+      <Stack direction="row" sx={{ gap: 1, flexWrap: 'wrap', alignItems: 'center' }}>
+        <ToggleButtonGroup exclusive size="small" value={scope} aria-label="Catalog scope"
+          onChange={(_event, value: CatalogScope | null) => { if (value) setScope(value) }}>
+          <ToggleButton value="all">All products</ToggleButton>
+          <ToggleButton value="shared">Shared</ToggleButton>
+          <ToggleButton value="mine">My products</ToggleButton>
+        </ToggleButtonGroup>
+        <RecordViewToggle view={view} onChange={setView} />
+      </Stack>
     </Stack>
-    <JournalList items={currentData?.items} emptyMessage={query ? 'No matching dishes or ingredients.' : 'The food catalog is empty.'}
-      loading={isFetching} failed={isError} retry={() => void refetch()} page={page} setPage={setPage} renderItem={(food) => <>
+    <RecordViews section="food-catalog" label="Food catalog" view={view} query={catalog} filterKey={JSON.stringify([scope, query])}
+      pageItems={journalItems} columns={columns}
+      empty={<EmptyJournal>{query ? 'No matching dishes or ingredients.' : 'The food catalog is empty.'}</EmptyJournal>} renderTile={(food) => <JournalTile>
         <Typography component="h2" variant="h6" sx={{ overflowWrap: 'anywhere' }}>{food.name}</Typography>
-        <Typography color="text.secondary" variant="body2">{food.recipe ? 'Dish' : 'Ingredient'}{food.shared ? ' · Shared' : ''}</Typography>
-        <FoodPhoto path={`/v1/food-catalog/${food.id}/photo`} name={food.name} hasPhoto={food.hasPhoto} editable={food.owned} />
-        {food.recipe ? <>
-          <Typography variant="body2" sx={{ mt: 1 }}>Yield {numbers.format(food.recipe.yield.amount)} {food.recipe.yield.unit} · {calorieLabel({
-            knownKcal: food.recipe.ingredients.reduce((total, item) => total + item.calories.knownKcal, 0),
-            complete: food.recipe.ingredients.every((item) => item.calories.complete),
-          })}</Typography>
-          <Portions portions={food.recipe.ingredients} photoPath={`/v1/food-catalog/${food.id}/ingredients`} editable={food.owned} />
-        </> : <Typography variant="body2" sx={{ mt: 1 }}>
-          {food.energy ? `${numbers.format(food.energy.unit === 'g' ? food.energy.kcal * 100 / food.energy.amount : food.energy.kcal)} kcal per ${food.energy.unit === 'g' ? 100 : numbers.format(food.energy.amount)} ${food.energy.unit}` : 'Calories unknown'}
-        </Typography>}
-        <CatalogDetails details={food.details} editable={food.owned} id={food.id} />
-      </>}
-    />
+        <CatalogContent food={food} />
+      </JournalTile>} />
+    {food && <EntryDetails name={food.name} onClose={() => setSelected(undefined)}><CatalogContent food={food} /></EntryDetails>}
   </>
 }
 
+function sourceLabel(source: WeighIn['source']) {
+  if (source === 'manual') return 'Manual'
+  return mockMode ? 'Home Assistant (simulated)' : 'Home Assistant'
+}
+
 export function WeighInsPage() {
-  const [page, setPage] = useState(0)
+  const [view, setView] = useRecordView('weigh-ins')
   const [dialog, setDialog] = useState<{ record?: WeighIn; editMeasurement?: boolean } | null>(null)
-  const [source, setSource] = useState<'all' | WeighIn['source']>('all')
-  const { currentData, isFetching, isError, refetch } = useGetWeighInsQuery({ limit: pageSize + 1, offset: page * pageSize, source: source === 'all' ? undefined : source }, { refetchOnMountOrArgChange: true })
+  const [source, setSource] = useStoredPreference<'all' | WeighIn['source']>('weigh-ins:source', 'all')
+  const query = useGetWeighInsInfiniteQuery({ source: source === 'all' ? undefined : source }, {
+    refetchOnMountOrArgChange: true, pollingInterval: 30_000, skipPollingIfUnfocused: true, refetchOnFocus: true,
+  })
+
+  function actions(record: WeighIn) {
+    return <Stack sx={{ alignItems: 'flex-start' }}>
+      {record.source === 'manual' && <Button size="small" onClick={() => setDialog({ record, editMeasurement: true })}>Edit measurement</Button>}
+      <Button size="small" onClick={() => setDialog({ record })}>{record.comment ? 'Edit comment' : 'Add comment'}</Button>
+    </Stack>
+  }
+
+  const columns: RecordColumn<WeighIn>[] = [
+    { id: 'weight', header: 'Weight', size: 110, render: ({ weightKg }) => `${numbers.format(weightKg)} kg` },
+    { id: 'date', header: 'Measured at', size: 180, render: ({ measuredAt }) => displayDateTime(measuredAt) },
+    { id: 'source', header: 'Source', size: 150, render: ({ source }) => sourceLabel(source) },
+    { id: 'comment', header: 'Comment', size: 250, render: ({ comment }) => <Box sx={{ whiteSpace: 'pre-wrap' }}>{comment}</Box> },
+    { id: 'actions', header: 'Actions', size: 180, render: actions },
+  ]
 
   return <>
-    <Stack spacing={1.5} sx={{ maxWidth: 760, mx: 'auto', mb: 2, alignItems: 'flex-start' }}>
+    <Stack spacing={1.5} sx={{ mb: 2, alignItems: 'flex-start' }}>
       <Button variant="contained" onClick={() => setDialog({})}>Add weigh-in</Button>
-      <ToggleButtonGroup exclusive size="small" value={source} aria-label="Weigh-in source"
-        onChange={(_event, value: typeof source | null) => { if (value) { setSource(value); setPage(0) } }}>
-        <ToggleButton value="all">All</ToggleButton>
-        <ToggleButton value="manual">Manual</ToggleButton>
-        <ToggleButton value="home_assistant">Home Assistant</ToggleButton>
-      </ToggleButtonGroup>
+      <Stack direction="row" sx={{ gap: 1, width: '100%', flexWrap: 'wrap', alignItems: 'center' }}>
+        <ToggleButtonGroup exclusive size="small" value={source} aria-label="Weigh-in source"
+          onChange={(_event, value: typeof source | null) => { if (value) setSource(value) }}>
+          <ToggleButton value="all">All</ToggleButton>
+          <ToggleButton value="manual">Manual</ToggleButton>
+          <ToggleButton value="home_assistant">Home Assistant</ToggleButton>
+        </ToggleButtonGroup>
+        <RecordViewToggle view={view} onChange={setView} />
+      </Stack>
     </Stack>
-    <JournalList items={currentData?.items} emptyMessage="No weigh-ins recorded yet." loading={isFetching} failed={isError}
-      retry={() => void refetch()} page={page} setPage={setPage} renderItem={(record) => <>
+    <RecordViews section="weigh-ins" label="Weigh-ins" view={view} query={query} pageItems={journalItems}
+      columns={columns} filterKey={source} empty={<EmptyJournal>No weigh-ins recorded yet.</EmptyJournal>}
+      renderTile={(record) => <JournalTile>
         <Stack direction="row" spacing={1} sx={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
           <Box>
             <Typography component="h2" variant="h6">{numbers.format(record.weightKg)} kg</Typography>
             <Typography variant="body2" color="text.secondary">
-              <time dateTime={record.measuredAt}>{displayDateTime(record.measuredAt)}</time>
-               · {record.source === 'home_assistant' ? 'Home Assistant' : 'Manual'}
+              <time dateTime={record.measuredAt}>{displayDateTime(record.measuredAt)}</time> · {sourceLabel(record.source)}
             </Typography>
           </Box>
-          <Stack sx={{ alignItems: 'flex-end' }}>
-            {record.source === 'manual' && <Button size="small" onClick={() => setDialog({ record, editMeasurement: true })}>Edit measurement</Button>}
-            <Button size="small" onClick={() => setDialog({ record })}>{record.comment ? 'Edit comment' : 'Add comment'}</Button>
-          </Stack>
+          {actions(record)}
         </Stack>
         {record.comment && <Typography sx={{ mt: 1.5, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{record.comment}</Typography>}
-      </>}
+      </JournalTile>}
     />
-    {dialog && <WeighInDialog {...dialog} onClose={() => setDialog(null)} onSaved={() => {
-      if (!dialog.record || dialog.editMeasurement) setPage(0)
-      setDialog(null)
-    }} />}
+    {dialog && <WeighInDialog {...dialog} onClose={() => setDialog(null)} onSaved={() => setDialog(null)} />}
   </>
 }

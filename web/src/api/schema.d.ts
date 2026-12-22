@@ -470,6 +470,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/activities/statistics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listActivityStatistics"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/activities/{activityId}": {
         parameters: {
             query?: never;
@@ -955,6 +971,17 @@ export interface components {
             totalStrokes?: number;
             averageStrokesPerLength?: number;
             averageSwolf?: number;
+        };
+        ActivityStatisticsBucket: {
+            /** Format: date */
+            start: string;
+            count: number;
+            caloriesKcal?: number;
+            /** @description Moving time when available, otherwise activity duration. */
+            trainingDurationS?: number;
+            /** @description Elapsed time when available, otherwise activity duration. */
+            elapsedDurationS?: number;
+            distanceM?: number;
         };
         ActivityPage: {
             items: components["schemas"]["Activity"][];
@@ -2925,6 +2952,44 @@ export interface operations {
                 };
                 content?: never;
             };
+        };
+    };
+    listActivityStatistics: {
+        parameters: {
+            query?: {
+                /** @description Comma-separated activity types, as in the activities list. */
+                type?: string;
+                interval?: "day" | "week" | "month";
+                /** @description IANA time zone for calendar periods. Weeks start on Monday. */
+                timeZone?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Nonempty periods in chronological order. Missing metric totals are omitted. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["ActivityStatisticsBucket"][];
+                    };
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description Insufficient API token permission or invalid origin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: components["responses"]["ServiceUnavailable"];
         };
     };
     getActivity: {

@@ -1,3 +1,4 @@
+import { setupListeners } from '@reduxjs/toolkit/query'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Provider } from 'react-redux'
@@ -12,6 +13,7 @@ import { persistor, store } from './store'
 import { ThemeModeProvider } from './ThemeMode'
 
 initializeNative()
+setupListeners(store.dispatch)
 
 const root = document.getElementById('root')
 if (!root) throw new Error('Root element not found')

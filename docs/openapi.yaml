@@ -641,6 +641,29 @@ paths:
         "200": {description: Activity page, content: {application/json: {schema: {$ref: "#/components/schemas/ActivityPage"}}}}
         "401": {$ref: "#/components/responses/Unauthenticated"}
         "403": {description: Insufficient API token permission or invalid origin}
+  /v1/activities/statistics:
+    get:
+      operationId: listActivityStatistics
+      security: [{sessionCookie: []}, {apiToken: []}]
+      x-api-token-scope: "read"
+      parameters:
+        - {name: type, in: query, description: "Comma-separated activity types, as in the activities list.", schema: {type: string}}
+        - {name: interval, in: query, schema: {type: string, enum: [day, week, month], default: day}}
+        - {name: timeZone, in: query, description: "IANA time zone for calendar periods. Weeks start on Monday.", schema: {type: string, default: UTC}}
+      responses:
+        "200":
+          description: Nonempty periods in chronological order. Missing metric totals are omitted.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: {type: array, items: {$ref: "#/components/schemas/ActivityStatisticsBucket"}}
+        "400": {$ref: "#/components/responses/InvalidRequest"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {description: Insufficient API token permission or invalid origin}
+        "503": {$ref: "#/components/responses/ServiceUnavailable"}
   /v1/activities/{activityId}:
     get:
       operationId: getActivity
@@ -1135,6 +1158,16 @@ components:
         totalStrokes: {type: integer}
         averageStrokesPerLength: {type: number}
         averageSwolf: {type: number}
+    ActivityStatisticsBucket:
+      type: object
+      required: [start, count]
+      properties:
+        start: {type: string, format: date}
+        count: {type: integer}
+        caloriesKcal: {type: number}
+        trainingDurationS: {type: number, description: "Moving time when available, otherwise activity duration."}
+        elapsedDurationS: {type: number, description: "Elapsed time when available, otherwise activity duration."}
+        distanceM: {type: number}
     ActivityPage:
       type: object
       additionalProperties: false

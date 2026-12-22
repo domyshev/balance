@@ -271,3 +271,45 @@ func TestActivityOwnershipAndOfflineRead(t *testing.T) {
 		t.Fatalf("daily health precedence: items=%+v err=%v", days, err)
 	}
 }
+
+func TestActivityStatisticsRespectLocalCalendarAndOwnership(t *testing.T) {
+	store, pool := testStore(t)
+	defer pool.Close()
+	ctx := context.Background()
+	unique := time.Now().Format("150405.000000000")
+	var ownerID, otherID string
+	for email, id := range map[string]*string{"stats-owner-" + unique: &ownerID, "stats-other-" + unique: &otherID} {
+		if err := pool.QueryRow(ctx, "INSERT INTO users (email) VALUES ($1) RETURNING id", email+"@example.com").Scan(id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, err := pool.Exec(ctx, `
+		INSERT INTO activities (user_id, source, external_id, activity_type, started_at,
+		                        duration_s, moving_duration_s, elapsed_duration_s, calories_kcal, distance_m)
+		VALUES ($1, 'garmin', $3 || '-swim', 'lap_swimming', '2026-12-20T23:45:00Z', 600, 500, 720, 100, 800),
+		       ($1, 'garmin', $3 || '-cardio', 'cardio_training', '2026-12-21T09:00:00Z', 240, NULL, NULL, NULL, 0),
+		       ($1, 'garmin', $3 || '-walk', 'walking', '2026-12-23T09:00:00Z', 180, NULL, NULL, NULL, 0),
+		       ($2, 'garmin', $3 || '-foreign', 'lap_swimming', '2026-12-21T09:00:00Z', 1000, NULL, NULL, 250, 1500)
+	`, ownerID, otherID, unique)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	items, err := store.ListActivityStatistics(ctx, ownerID, "cardio,swimming", "week", "Europe/Madrid")
+	if err != nil || len(items) != 1 || items[0].Start != "2026-12-21" || items[0].Count != 2 {
+		t.Fatalf("weekly statistics: %+v, %v", items, err)
+	}
+	week := items[0]
+	if week.CaloriesKcal == nil || *week.CaloriesKcal != 100 ||
+		week.DistanceM == nil || *week.DistanceM != 800 ||
+		week.TrainingDurationS == nil || *week.TrainingDurationS != 740 ||
+		week.ElapsedDurationS == nil || *week.ElapsedDurationS != 960 {
+		t.Fatalf("unexpected weekly metric totals: %+v", week)
+	}
+
+	items, err = store.ListActivityStatistics(ctx, ownerID, "", "day", "Europe/Madrid")
+	if err != nil || len(items) != 2 || items[0].Start != "2026-12-21" ||
+		items[1].Start != "2026-12-23" || items[1].Count != 1 || items[1].DistanceM != nil {
+		t.Fatalf("daily statistics: %+v, %v", items, err)
+	}
+}

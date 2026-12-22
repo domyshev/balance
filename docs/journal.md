@@ -139,6 +139,30 @@ Create a personal API token with the `weigh_ins:ingest` permission and store it
 in Home Assistant's secret configuration. The ingestion route records events
 for the account that created the token.
 
+### Automatic export from Home Assistant
+
+Install the [Balance package](../deploy/home-assistant/balance_weigh_ins.yaml)
+in your Home Assistant configuration. Use
+[Home Assistant packages](https://www.home-assistant.io/docs/configuration/packages/)
+to load it, then add these entries to Home Assistant's `secrets.yaml`:
+
+```yaml
+balance_weigh_ins_url: "https://balance.example/v1/integrations/home-assistant/weigh-ins"
+balance_weigh_ins_authorization: "Bearer <token with weigh_ins:ingest>"
+balance_weight_entity: "sensor.your_stable_weight_in_kg"
+```
+
+Set the entity to the completed weight sensor for the person who owns the
+Balance token. For a shared scale, use a sensor that only reports that person's
+measurements. The package uses state changes, so identical consecutive weighs
+can only be sent if Home Assistant emits a distinct measurement state. Verify
+the sensor and unit in Developer Tools, check the configuration, then reload
+the automations and REST commands or restart Home Assistant. Take a new
+measurement and check **Weigh-ins → Home Assistant** and the automation trace.
+The open Weigh-ins section refreshes every 30 seconds.
+
+### Ingestion API
+
 After a completed measurement, Home Assistant can send a JSON
 `POST /v1/integrations/home-assistant/weigh-ins` with
 `Authorization: Bearer <token>` and `Content-Type: application/json`.

@@ -37,6 +37,19 @@ type Activity struct {
 	AverageSwolf            *float64   `json:"averageSwolf,omitempty"`
 }
 
+type ActivityStatisticsBucket struct {
+	Start             string   `json:"start"`
+	Count             int      `json:"count"`
+	CaloriesKcal      *float64 `json:"caloriesKcal,omitempty"`
+	TrainingDurationS *float64 `json:"trainingDurationS,omitempty"`
+	ElapsedDurationS  *float64 `json:"elapsedDurationS,omitempty"`
+	DistanceM         *float64 `json:"distanceM,omitempty"`
+}
+
+type ActivityStatisticsRepository interface {
+	ListActivityStatistics(ctx context.Context, userID, types, interval, timeZone string) ([]ActivityStatisticsBucket, error)
+}
+
 type SwimLength struct {
 	ID              string     `json:"id"`
 	LapIndex        int        `json:"lapIndex"`

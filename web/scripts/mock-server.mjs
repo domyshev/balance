@@ -14,10 +14,14 @@ const oats = {
   id: randomUUID(), name: 'Rolled oats', shared: true, owned: true,
   energy: { amount: 100, unit: 'g', kcal: 370 },
 }
-const activity = {
-  id: randomUUID(), name: 'Morning walk', type: 'walking', startedAt: sampleTime(2),
-  timezone: 'Europe/Madrid', distanceM: 3200, durationS: 2400,
-}
+const activities = [
+  { id: randomUUID(), name: 'Morning walk', type: 'walking', startedAt: sampleTime(2),
+    timezone: 'Europe/Madrid', distanceM: 3200, durationS: 2400, caloriesKcal: 180 },
+  { id: randomUUID(), name: 'Pool swim', type: 'swimming', startedAt: sampleTime(74),
+    timezone: 'Europe/Madrid', distanceM: 1500, durationS: 1800, elapsedDurationS: 2100, caloriesKcal: 300 },
+  { id: randomUUID(), name: 'Strength session', type: 'strength', startedAt: sampleTime(120),
+    timezone: 'Europe/Madrid', durationS: 1500, caloriesKcal: 200 },
+]
 const records = {
   'food-catalog': [oats],
   'food-pauses': [{ id: randomUUID(), startedAt: sampleTime(16), endedAt: sampleTime(3), timeZone: 'Europe/Madrid' }],
@@ -123,6 +127,31 @@ function listRecords(items, query) {
   ).slice(offset, offset + limit)
 }
 
+function listActivityStatistics(items, query) {
+  const interval = query.get('interval') || 'day'
+  if (!['day', 'week', 'month'].includes(interval)) throw new Error('Invalid activity statistics interval')
+  const format = new Intl.DateTimeFormat('en-CA', { timeZone: query.get('timeZone') || 'UTC', year: 'numeric', month: '2-digit', day: '2-digit' })
+  const buckets = new Map()
+  for (const activity of items) {
+    const date = new Date(`${format.format(new Date(activity.startedAt))}T00:00:00Z`)
+    if (interval === 'month') date.setUTCDate(1)
+    if (interval === 'week') date.setUTCDate(date.getUTCDate() - (date.getUTCDay() + 6) % 7)
+    const start = date.toISOString().slice(0, 10)
+    const bucket = buckets.get(start) ?? { start, count: 0 }
+    bucket.count++
+    for (const [key, value] of Object.entries({
+      caloriesKcal: activity.caloriesKcal,
+      trainingDurationS: activity.movingDurationS ?? activity.durationS,
+      elapsedDurationS: activity.elapsedDurationS ?? activity.durationS,
+      distanceM: activity.distanceM || undefined,
+    })) {
+      if (value !== undefined) bucket[key] = (bucket[key] ?? 0) + value
+    }
+    buckets.set(start, bucket)
+  }
+  return [...buckets.values()].sort((a, b) => a.start.localeCompare(b.start))
+}
+
 async function handlePhoto(request, response, record) {
   if (!record) return failure(response, 404, 'not_found', 'Food or meal item not found')
   if (request.method === 'GET') {
@@ -198,13 +227,14 @@ async function handle(request, response) {
     if (pathname === '/v1/integrations/garmin') return send(response, 200, { status: 'not_connected' })
     if (pathname === '/v1/api-tokens') return send(response, 200, { items: [] })
     if (pathname === '/v1/activity-field-settings') return send(response, 200, { items: [...activityFields.values()] })
-    if (collection === 'activities' && !id) {
+    if (collection === 'activities') {
       const type = searchParams.get('type')
-      return send(response, 200, { items: !type || type.split(',').includes(activity.type) ? [activity] : [], nextCursor: '' })
-    }
-    if (collection === 'activities' && id === activity.id) {
-      if (!action) return send(response, 200, activity)
-      if (['laps', 'swim-lengths'].includes(action)) return send(response, 200, { items: [] })
+      const items = activities.filter((activity) => !type || type.split(',').includes(activity.type))
+      if (!id) return send(response, 200, { items, nextCursor: '' })
+      if (id === 'statistics') return send(response, 200, { items: listActivityStatistics(items, searchParams) })
+      const activity = activities.find((item) => item.id === id)
+      if (activity && !action) return send(response, 200, activity)
+      if (activity && ['laps', 'swim-lengths'].includes(action)) return send(response, 200, { items: [] })
     }
   }
   if (method === 'POST' && pathname === '/v1/activity-field-settings') {

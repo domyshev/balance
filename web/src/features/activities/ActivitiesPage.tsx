@@ -1,35 +1,29 @@
 import { formatDateTime } from '../../dateFormat'
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { useDispatch, useSelector } from 'react-redux'
+import type { ReactNode } from 'react'
 import { Link as RouterLink } from 'react-router-dom'
 import AccessTimeRounded from '@mui/icons-material/AccessTimeRounded'
 import FavoriteRounded from '@mui/icons-material/FavoriteRounded'
 import LocalFireDepartmentRounded from '@mui/icons-material/LocalFireDepartmentRounded'
 import StraightenRounded from '@mui/icons-material/StraightenRounded'
 import {
-  Alert,
   Box,
-  Button,
   Card,
   CardActionArea,
   CardContent,
-  Grid,
-  Skeleton,
+  Link,
   Stack,
   Typography,
 } from '@mui/material'
 
-import {
-  useGetActivitiesQuery,
-  useLazyGetActivitiesQuery,
-  type Activity,
-} from '../../api/healthApi'
-import { setActivityType, type AppDispatch, type RootState } from '../../store'
+import { useGetActivitiesInfiniteQuery, type Activity } from '../../api/healthApi'
+import { RecordViews, RecordViewToggle, type RecordColumn } from '../../components/records/RecordViews'
+import { useRecordView } from '../../components/records/useStoredPreference'
 import { ActivityIcon } from './ActivityIcon'
 import { ActivityFieldSettings, useActivityFields } from './ActivityFieldSettings'
 import { fieldLabels, fieldValue, type Field } from './activityFields'
 
 import { ActivityFilters } from './ActivityFilters'
+import { useActivityTypeFilter } from './useActivityTypeFilter'
 
 function ActivityCard({ activity }: { activity: Activity }) {
   const { fields } = useActivityFields(activity.type, 'list')
@@ -71,92 +65,36 @@ function ActivityCard({ activity }: { activity: Activity }) {
   )
 }
 
+const columns: RecordColumn<Activity>[] = [
+  { id: 'name', header: 'Activity', size: 240, render: (activity) =>
+    <Link component={RouterLink} to={`/activities/${activity.id}`} underline="hover" sx={{ fontWeight: 700, textTransform: activity.name ? undefined : 'capitalize' }}>{activity.name || activity.type}</Link> },
+  { id: 'type', header: 'Type', size: 120, render: (activity) => <Box sx={{ textTransform: 'capitalize' }}>{activity.type}</Box> },
+  { id: 'date', header: 'Started', size: 180, render: (activity) => activity.startedAt && formatDateTime(new Date(activity.startedAt)) },
+  ...(['durationS', 'distanceM', 'caloriesKcal', 'averageHrBpm'] as const).map((field) => ({
+    id: field, header: fieldLabels[field], size: 136, render: (activity: Activity) => fieldValue(activity, field),
+  })),
+]
+
 export function ActivitiesPage() {
-  const dispatch = useDispatch<AppDispatch>()
-  const type = useSelector((state: RootState) => state.ui.activityType)
-  const [pagination, setPagination] = useState<{
-    baseKey: string
-    items: Activity[]
-    nextCursor?: string
-  }>({ baseKey: '', items: [] })
-  const sentinelRef = useRef<HTMLDivElement>(null)
-  const { currentData: data, isError, isLoading, refetch } = useGetActivitiesQuery({ type })
-  const [loadPage, nextPageState] = useLazyGetActivitiesQuery()
-  const baseKey = `${type}:${data?.items[0]?.id ?? ''}:${data?.nextCursor ?? ''}`
-  const additional = useMemo(
-    () => pagination.baseKey === baseKey ? pagination.items : [],
-    [baseKey, pagination.baseKey, pagination.items],
-  )
-  const nextCursor = pagination.baseKey === baseKey
-    ? pagination.nextCursor
-    : data?.nextCursor || undefined
-
-  const activities = useMemo(() => {
-    const seen = new Set<string>()
-    return [...(data?.items ?? []), ...additional].filter((activity) => {
-      if (seen.has(activity.id)) return false
-      seen.add(activity.id)
-      return true
-    })
-  }, [additional, data?.items])
-
-  const loadMore = useCallback(async () => {
-    if (!nextCursor || nextPageState.isFetching) return
-    try {
-      const next = await loadPage({ type, cursor: nextCursor }).unwrap()
-      setPagination({
-        baseKey,
-        items: [...additional, ...next.items],
-        nextCursor: next.nextCursor || undefined,
-      })
-    } catch {
-      // The inline retry state keeps already loaded activities visible.
-    }
-  }, [additional, baseKey, loadPage, nextCursor, nextPageState.isFetching, type])
-
-  useEffect(() => {
-    const node = sentinelRef.current
-    if (!node || !nextCursor || typeof IntersectionObserver === 'undefined') return
-    const observer = new IntersectionObserver((entries) => {
-      if (entries[0]?.isIntersecting && !nextPageState.isFetching) void loadMore()
-    }, { rootMargin: '240px' })
-    observer.observe(node)
-    return () => observer.disconnect()
-  }, [loadMore, nextCursor, nextPageState.isFetching])
+  const type = useActivityTypeFilter()
+  const query = useGetActivitiesInfiniteQuery({ type })
+  const [view, setView] = useRecordView('activities')
 
   return (
-    <Box component="section">
-      <Stack direction="row" spacing={2} sx={{ alignItems: 'center', mb: 3, minWidth: 0 }}>
-        <ActivityFilters value={type} onChange={(value) => {
-          setPagination({ baseKey: '', items: [] })
-          nextPageState.reset()
-          dispatch(setActivityType(value))
-        }} />
+    <Box component="section" aria-label="Activities">
+      <Stack direction="row" sx={{ alignItems: 'center', mb: 2 }}>
+        <ActivityFilters />
+        <RecordViewToggle view={view} onChange={setView} />
       </Stack>
-
-      {isLoading && (
-        <Grid container spacing={2}>
-          {[0, 1, 2].map((item) => <Grid key={item} size={{ xs: 12, md: 6 }}><Skeleton height={180} variant="rounded" /></Grid>)}
-        </Grid>
-      )}
-      {isError && <Alert action={<Button onClick={() => void refetch()}>Retry</Button>} severity="error">Activities could not be loaded.</Alert>}
-      {!isLoading && !isError && activities.length === 0 && (
-        <Card sx={{ p: 5, textAlign: 'center' }}>
-          <Typography component="h2" variant="h6">{type === 'all' ? 'No activities yet' : `No ${type.replaceAll(',', ' or ')} activities`}</Typography>
-          <Typography color="text.secondary">
-            {type === 'all' ? 'Connect Garmin and run your first sync.' : 'Choose another filter or run a new sync.'}
-          </Typography>
-        </Card>
-      )}
-      <Grid container spacing={2}>
-        {activities.map((activity) => <Grid key={activity.id} size={{ xs: 12, md: 6 }}><ActivityCard activity={activity} /></Grid>)}
-      </Grid>
-      {nextPageState.isError && <Alert severity="error" sx={{ mt: 2 }}>The next page could not be loaded. Your current activities are still here.</Alert>}
-      {nextCursor && (
-        <Box ref={sentinelRef} sx={{ display: 'flex', justifyContent: 'center', mt: 3 }}>
-          <Button loading={nextPageState.isFetching} onClick={() => void loadMore()} variant="outlined">Load more</Button>
-        </Box>
-      )}
+      <RecordViews section="activities" label="Activities" view={view} query={query} filterKey={type}
+        columns={columns} renderTile={(activity) => <ActivityCard activity={activity} />} empty={(
+          <Card sx={{ p: 5, textAlign: 'center' }}>
+            <Typography component="h2" variant="h6">{type === 'all' ? 'No activities yet' : `No ${type.replaceAll(',', ' or ')} activities`}</Typography>
+            <Typography color="text.secondary">
+              {type === 'all' ? 'Connect Garmin and run your first sync.' : 'Choose another filter or run a new sync.'}
+            </Typography>
+          </Card>
+        )} />
     </Box>
   )
 }

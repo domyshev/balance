@@ -25,11 +25,34 @@ export type CatalogDetails = Schemas['CatalogDetails']
 export type WeighIn = Schemas['WeighIn']
 
 type JournalPage = { limit: number; offset?: number }
+type CatalogFilter = { query?: string; scope?: CatalogScope }
+type WeighInFilter = { source?: WeighIn['source'] }
+type ActivityFilter = { type: string }
+
+const journalPageSize = 20
+
+const journalPaging = {
+  initialPageParam: 0,
+  getNextPageParam: (last: { items: unknown[] }, _pages: unknown[], offset: number) =>
+    last.items.length > journalPageSize ? offset + journalPageSize : undefined,
+}
+
+function journalWindow(offset: number) {
+  return { limit: journalPageSize + 1, offset }
+}
+
+export function journalItems<T>(pages: { items: T[] }[]) {
+  return pages.flatMap(({ items }) => items.slice(0, journalPageSize))
+}
 
 function journalURL(path: string, { limit, offset = 0 }: JournalPage, query?: string) {
   const params = new URLSearchParams({ limit: String(limit), offset: String(offset) })
   if (query) params.set('q', query)
   return `${path}?${params}`
+}
+
+function catalogURL(page: JournalPage & CatalogFilter) {
+  return journalURL('/v1/food-catalog', page, page.query) + (page.scope && page.scope !== 'all' ? `&scope=${page.scope}` : '')
 }
 
 type QueryArgs = {
@@ -83,12 +106,27 @@ export const healthApi = createApi({
     verifyCode: builder.mutation<User, VerifyCodeRequest>({
       query: (body) => ({ url: '/v1/auth/verify-code', method: 'POST', body }),
     }),
-    getActivities: builder.query<ActivityPage, { type?: string; cursor?: string; limit?: number }>({
-      query: ({ type, cursor, limit = 20 }) => {
-        const search = new URLSearchParams({ limit: String(limit) })
+    getActivities: builder.infiniteQuery<ActivityPage, ActivityFilter, string>({
+      infiniteQueryOptions: {
+        initialPageParam: '',
+        getNextPageParam: (page) => page.nextCursor || undefined,
+      },
+      query: ({ queryArg: { type }, pageParam: cursor }) => {
+        const search = new URLSearchParams({ limit: '20' })
         if (type && type !== 'all') search.set('type', type)
         if (cursor) search.set('cursor', cursor)
         return { url: `/v1/activities?${search.toString()}` }
+      },
+      providesTags: ['Activities'],
+    }),
+    getActivityStatistics: builder.query<{ items: Schemas['ActivityStatisticsBucket'][] }, ActivityFilter & {
+      interval: 'day' | 'week' | 'month'
+      timeZone: string
+    }>({
+      query: ({ type, interval, timeZone }) => {
+        const search = new URLSearchParams({ interval, timeZone })
+        if (type !== 'all') search.set('type', type)
+        return { url: `/v1/activities/statistics?${search}` }
       },
       providesTags: ['Activities'],
     }),
@@ -117,8 +155,9 @@ export const healthApi = createApi({
       },
       invalidatesTags: (_result, error) => error ? [] : ['ActivityFieldSettings'],
     }),
-    getFoodPauses: builder.query<Schemas['FoodPauseList'], JournalPage>({
-      query: (page) => ({ url: journalURL('/v1/food-pauses', page) }),
+    getFoodPauses: builder.infiniteQuery<Schemas['FoodPauseList'], void, number>({
+      infiniteQueryOptions: journalPaging,
+      query: ({ pageParam }) => ({ url: journalURL('/v1/food-pauses', journalWindow(pageParam)) }),
       providesTags: ['FoodPauses'],
     }),
     createFoodPause: builder.mutation<FoodPause, FoodPauseInput>({
@@ -129,16 +168,20 @@ export const healthApi = createApi({
       query: ({ id, input }) => ({ url: `/v1/food-pauses/${encodeURIComponent(id)}`, method: 'PUT', body: input }),
       invalidatesTags: (_result, error) => error ? [] : ['FoodPauses'],
     }),
-    getMeals: builder.query<Schemas['MealList'], JournalPage>({
-      query: (page) => ({ url: journalURL('/v1/meals', page) }),
+    getMeals: builder.infiniteQuery<Schemas['MealList'], void, number>({
+      infiniteQueryOptions: journalPaging,
+      query: ({ pageParam }) => ({ url: journalURL('/v1/meals', journalWindow(pageParam)) }),
       providesTags: ['Meals'],
     }),
     createMeal: builder.mutation<Meal, Schemas['MealInput']>({
       query: (body) => ({ url: '/v1/meals', method: 'POST', body }),
       invalidatesTags: (_result, error) => error ? [] : ['Meals'],
     }),
-    getWeighIns: builder.query<Schemas['WeighInList'], JournalPage & { source?: WeighIn['source'] }>({
-      query: (page) => ({ url: journalURL('/v1/weigh-ins', page) + (page.source ? `&source=${page.source}` : '') }),
+    getWeighIns: builder.infiniteQuery<Schemas['WeighInList'], WeighInFilter, number>({
+      infiniteQueryOptions: journalPaging,
+      query: ({ pageParam, queryArg: { source } }) => ({
+        url: journalURL('/v1/weigh-ins', journalWindow(pageParam)) + (source ? `&source=${source}` : ''),
+      }),
       providesTags: ['WeighIns'],
     }),
     createWeighIn: builder.mutation<WeighIn, Schemas['WeighInInput']>({
@@ -157,10 +200,13 @@ export const healthApi = createApi({
       query: ({ id, details }) => ({ url: `/v1/food-catalog/${encodeURIComponent(id)}/details`, method: 'PUT', body: details }),
       invalidatesTags: (_result, error) => error ? [] : ['FoodCatalog'],
     }),
-    getFoodCatalog: builder.query<Schemas['FoodCatalogList'], JournalPage & { query?: string; scope?: CatalogScope }>({
-      query: (page) => ({
-        url: journalURL('/v1/food-catalog', page, page.query) + (page.scope && page.scope !== 'all' ? `&scope=${page.scope}` : ''),
-      }),
+    getFoodCatalog: builder.query<Schemas['FoodCatalogList'], JournalPage & CatalogFilter>({
+      query: (page) => ({ url: catalogURL(page) }),
+      providesTags: ['FoodCatalog'],
+    }),
+    browseFoodCatalog: builder.infiniteQuery<Schemas['FoodCatalogList'], CatalogFilter, number>({
+      infiniteQueryOptions: journalPaging,
+      query: ({ pageParam, queryArg }) => ({ url: catalogURL({ ...journalWindow(pageParam), ...queryArg }) }),
       providesTags: ['FoodCatalog'],
     }),
     getFoodPhoto: builder.query<Schemas['FoodPhoto'], string>({
@@ -206,24 +252,25 @@ export const {
   useCreateFoodPauseMutation,
   useFinishFoodPauseMutation,
   useCreateMealMutation,
-  useGetFoodPausesQuery,
-  useGetMealsQuery,
+  useGetFoodPausesInfiniteQuery,
+  useGetMealsInfiniteQuery,
   useGetFoodCatalogQuery,
   useSaveCatalogDetailsMutation,
   useSaveManualMeasurementMutation,
   useGetFoodPhotoQuery,
   useSaveFoodPhotoMutation,
-  useGetWeighInsQuery,
+  useGetWeighInsInfiniteQuery,
   useCreateWeighInMutation,
   useSaveWeighInCommentMutation,
   useConnectGarminMutation,
   useGetActivityQuery,
   useGetActivityFieldSettingsQuery,
-  useGetActivitiesQuery,
+  useGetActivitiesInfiniteQuery,
   useGetGarminConnectionQuery,
   useGetMeQuery,
   useGetSyncRunQuery,
-  useLazyGetActivitiesQuery,
+  useGetActivityStatisticsQuery,
+  useBrowseFoodCatalogInfiniteQuery,
   useLogoutMutation,
   useRequestCodeMutation,
   useSaveActivityFieldSettingMutation,

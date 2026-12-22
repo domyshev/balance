@@ -1,0 +1,60 @@
+rest_command:
+  balance_record_weigh_in:
+    url: !secret balance_weigh_ins_url
+    method: POST
+    timeout: 10
+    headers:
+      authorization: !secret balance_weigh_ins_authorization
+    content_type: application/json
+    payload: >-
+      {{ {'measuredAt': measured_at, 'sourceEventId': event_id, 'weightKg': weight_kg | float} | to_json }}
+
+automation:
+  - id: balance_export_weigh_ins
+    alias: Export completed weigh-ins to Balance
+    mode: queued
+    triggers:
+      - trigger: state
+        entity_id: !secret balance_weight_entity
+        to:
+    conditions:
+      - condition: template
+        value_template: >-
+          {{ trigger.from_state is not none and trigger.to_state is not none
+             and trigger.to_state.state | float(0) > 0
+             and trigger.to_state.state | float(0) <= 1000
+             and trigger.to_state.attributes.get('unit_of_measurement') == 'kg' }}
+    actions:
+      - variables:
+          measured_at: "{{ trigger.to_state.last_changed.isoformat() }}"
+          event_id: "{{ trigger.entity_id ~ ':' ~ measured_at }}"
+          weight_kg: "{{ trigger.to_state.state | float }}"
+          balance_response: null
+      - repeat:
+          sequence:
+            - if: "{{ repeat.index > 1 }}"
+              then:
+                - delay:
+                    seconds: "{{ repeat.index * 5 }}"
+            - variables:
+                balance_response: null
+            - action: rest_command.balance_record_weigh_in
+              continue_on_error: true
+              response_variable: balance_response
+              data:
+                measured_at: "{{ measured_at }}"
+                event_id: "{{ event_id }}"
+                weight_kg: "{{ weight_kg }}"
+          until:
+            - condition: template
+              value_template: >-
+                {{ 200 <= balance_response.status | default(0) < 500 or repeat.index >= 3 }}
+      - if: "{{ balance_response.status | default(0) not in [200, 201] }}"
+        then:
+          - action: persistent_notification.create
+            data:
+              notification_id: balance_weigh_in_export
+              title: Balance weigh-in export failed
+              message: >-
+                Check the automation trace and verify that the Balance ingestion endpoint
+                is reachable and the token has the weigh_ins:ingest permission.

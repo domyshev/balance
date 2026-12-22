@@ -122,6 +122,34 @@ func (s *Store) ListActivities(
 	return activities, next, nil
 }
 
+func (s *Store) ListActivityStatistics(ctx context.Context, userID, types, interval, timeZone string) ([]health.ActivityStatisticsBucket, error) {
+	rows, err := s.pool.Query(ctx, activityCTE+`
+		SELECT to_char(date_trunc($3, started_at AT TIME ZONE $4), 'YYYY-MM-DD') AS bucket,
+		       count(*), sum(calories_kcal),
+		       sum(COALESCE(moving_duration_s, duration_s)),
+		       sum(COALESCE(elapsed_duration_s, duration_s)),
+		       sum(NULLIF(distance_m, 0))
+		FROM normalized
+		WHERE user_id = $1 AND started_at IS NOT NULL
+		  AND ($2 = '' OR normalized_type = ANY(string_to_array($2, ',')))
+		GROUP BY bucket
+		ORDER BY bucket`, userID, types, interval, timeZone)
+	if err != nil {
+		return nil, fmt.Errorf("list activity statistics: %w", err)
+	}
+	defer rows.Close()
+
+	items := make([]health.ActivityStatisticsBucket, 0)
+	for rows.Next() {
+		var item health.ActivityStatisticsBucket
+		if err := rows.Scan(&item.Start, &item.Count, &item.CaloriesKcal, &item.TrainingDurationS, &item.ElapsedDurationS, &item.DistanceM); err != nil {
+			return nil, fmt.Errorf("scan activity statistics: %w", err)
+		}
+		items = append(items, item)
+	}
+	return items, rows.Err()
+}
+
 func (s *Store) GetActivity(ctx context.Context, userID, activityID string) (health.Activity, error) {
 	row := s.pool.QueryRow(ctx, activityCTE+`
 		SELECT `+activityColumns+`

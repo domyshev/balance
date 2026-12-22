@@ -1,5 +1,5 @@
 import { formatDateTime } from '../dateFormat'
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { useDispatch } from 'react-redux'
 import { Link as RouterLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import GarminIcon from '@mui/icons-material/WatchRounded'
@@ -13,7 +13,13 @@ import DarkModeRounded from '@mui/icons-material/DarkModeRounded'
 import BrightnessAutoRounded from '@mui/icons-material/BrightnessAutoRounded'
 import SyncRounded from '@mui/icons-material/SyncRounded'
 import QueryStatsRounded from '@mui/icons-material/QueryStatsRounded'
-import ExpandMoreRounded from '@mui/icons-material/ExpandMoreRounded'
+import DirectionsRunRounded from '@mui/icons-material/DirectionsRunRounded'
+import TimelapseRounded from '@mui/icons-material/TimelapseRounded'
+import RestaurantRounded from '@mui/icons-material/RestaurantRounded'
+import MenuBookRounded from '@mui/icons-material/MenuBookRounded'
+import MonitorWeightOutlined from '@mui/icons-material/MonitorWeightOutlined'
+import BarChartRounded from '@mui/icons-material/BarChartRounded'
+import { visuallyHidden } from '@mui/utils'
 import { Help } from '../features/help/Help'
 import {
   Alert,
@@ -21,6 +27,7 @@ import {
   Box,
   Button,
   Chip,
+  CircularProgress,
   Dialog,
   DialogContent,
   DialogTitle,
@@ -61,12 +68,15 @@ import { HealthLogo } from '../components/HealthLogo'
 import { DevServerLabel } from '../components/DevServerLabel'
 import { appName } from '../appName'
 
+const ActivityStatisticsPage = lazy(() => import('../features/activities/ActivityStatisticsPage'))
+
 const sections = [
-  { path: '/', label: 'Activities' },
-  { path: '/food-pauses', label: 'Food pauses' },
-  { path: '/meals', label: 'Meals' },
-  { path: '/food-catalog', label: 'Food catalog' },
-  { path: '/weigh-ins', label: 'Weigh-ins' },
+  { path: '/', label: 'Activities', Icon: DirectionsRunRounded },
+  { path: '/food-pauses', label: 'Food pauses', Icon: TimelapseRounded },
+  { path: '/meals', label: 'Meals', Icon: RestaurantRounded },
+  { path: '/food-catalog', label: 'Food catalog', Icon: MenuBookRounded },
+  { path: '/weigh-ins', label: 'Weigh-ins', Icon: MonitorWeightOutlined },
+  { path: '/statistics', label: 'Activity statistics', Icon: BarChartRounded },
 ] as const
 
 interface AppShellProps {
@@ -90,7 +100,6 @@ export function AppShell({ user, onLoggedOut }: AppShellProps) {
   const navigate = useNavigate()
   const section = sections.find(({ path }) => path === pathname) ?? sections[0]
   const activityDetails = pathname.startsWith('/activities/')
-  const [sectionsAnchor, setSectionsAnchor] = useState<HTMLElement | null>(null)
   const [journalDialog, setJournalDialog] = useState<'meal' | 'pause' | null>(null)
 
   function finishJournalEntry(path: string) {
@@ -208,25 +217,29 @@ export function AppShell({ user, onLoggedOut }: AppShellProps) {
       <AppBar color="transparent" elevation={0} position="sticky" sx={{ backdropFilter: 'blur(18px)', borderBottom: '1px solid', borderColor: 'divider' }}>
         <DevServerLabel />
         <Toolbar sx={{ gap: { xs: 0, sm: 1.25 }, px: { xs: 1, sm: 3 }, position: 'relative', '& .header-action': { color: 'text.secondary', p: { xs: 0.25, sm: 1 }, '& svg': { fontSize: 20 } } }}>
-          <Stack direction="row" spacing={1} sx={{ flexGrow: { xs: 0, sm: 1 }, alignItems: 'center', flexShrink: 0 }}>
+          <Stack direction="row" spacing={1} sx={{ flexGrow: { xs: 0, lg: 1 }, alignItems: 'center', flexShrink: 0 }}>
             <HealthLogo />
             <Typography sx={{ display: { xs: 'none', sm: 'block' }, fontWeight: 850, letterSpacing: '-0.03em' }} variant="h6">{appName}</Typography>
           </Stack>
-          <Box component="nav" aria-label="App sections" sx={{ position: { xs: 'static', sm: 'absolute' }, left: '50%', transform: { sm: 'translateX(-50%)' }, flex: { xs: 1, sm: 'initial' }, minWidth: 0, display: 'flex', justifyContent: 'center', alignItems: 'center', fontSize: '1rem', fontWeight: 760, letterSpacing: '-0.04em', whiteSpace: 'nowrap' }}>
-            <Typography component={activityDetails ? 'div' : 'h1'} aria-current={activityDetails ? undefined : 'page'} sx={{ font: 'inherit', letterSpacing: 'inherit', minWidth: 0 }}>
-              <Box component="button" type="button" id="section-picker" aria-haspopup="menu" aria-expanded={Boolean(sectionsAnchor)}
-                aria-controls={sectionsAnchor ? 'section-menu' : undefined} onClick={(event) => setSectionsAnchor(event.currentTarget)}
-                sx={{ display: 'flex', alignItems: 'center', gap: 0.25, minWidth: 0, maxWidth: '100%', py: 0.75, px: 0, border: 0, borderRadius: 1, bgcolor: 'transparent', color: 'text.primary', font: 'inherit', letterSpacing: 'inherit', cursor: 'pointer' }}>
-                <Box component="span" sx={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{section.label}</Box>
-                <ExpandMoreRounded sx={{ fontSize: 18, flexShrink: 0 }} />
-              </Box>
-            </Typography>
-            <Menu anchorEl={sectionsAnchor} onClose={() => setSectionsAnchor(null)} open={Boolean(sectionsAnchor)}
-              slotProps={{ list: { id: 'section-menu', 'aria-labelledby': 'section-picker' } }}>
-              {sections.map((entry) => <MenuItem key={entry.path} component={RouterLink} to={entry.path}
-                selected={entry === section} aria-current={entry === section ? 'page' : undefined}
-                onClick={() => setSectionsAnchor(null)}>{entry.label}</MenuItem>)}
-            </Menu>
+          <Box component="nav" aria-label="App sections" sx={{
+            flex: { xs: 1, lg: 'initial' }, minWidth: 0, display: 'flex', justifyContent: 'center',
+            position: { lg: 'absolute' }, left: { lg: '50%' }, transform: { lg: 'translateX(-50%)' },
+          }}>
+            <Stack direction="row" sx={{ p: '2px', border: '1px solid', borderColor: 'divider', borderRadius: 2, bgcolor: 'background.paper' }}>
+              {sections.map(({ path, label, Icon }) => {
+                const selected = section.path === path
+                return <Tooltip arrow key={path} title={label}>
+                  <IconButton component={RouterLink} to={path} aria-label={label}
+                    aria-current={selected ? activityDetails ? 'location' : 'page' : undefined}
+                    sx={{
+                      borderRadius: 1.5, width: { xs: 28, sm: 40 }, height: { xs: 32, sm: 36 },
+                      color: selected ? 'primary.main' : 'text.secondary',
+                      bgcolor: selected ? 'action.selected' : 'transparent',
+                      '& svg': { fontSize: { xs: 18, sm: 21 } },
+                    }}><Icon /></IconButton>
+                </Tooltip>
+              })}
+            </Stack>
           </Box>
           <Chip
             color={syncRun?.status === 'failed' ? 'error' : reconnectRequired || syncPartial ? 'warning' : 'default'}
@@ -309,12 +322,18 @@ export function AppShell({ user, onLoggedOut }: AppShellProps) {
         <Alert severity="error">Logout could not be completed. Your session is still active; try again.</Alert>
       )}
       <Box component="main" sx={{ mx: 'auto', maxWidth: 1180, px: { xs: 2, sm: 4 }, pt: 2, pb: { xs: 2, sm: 4 } }}>
+        {!activityDetails && <Typography component="h1" sx={visuallyHidden}>{section.label}</Typography>}
         <Routes>
           <Route element={<ActivitiesPage />} path="/" />
           <Route element={<FoodPausesPage key={locationKey} />} path="/food-pauses" />
           <Route element={<MealsPage key={locationKey} />} path="/meals" />
           <Route element={<FoodCatalogPage />} path="/food-catalog" />
           <Route element={<WeighInsPage />} path="/weigh-ins" />
+          <Route path="/statistics" element={
+            <Suspense fallback={<CircularProgress size={26} aria-label="Loading activity statistics" />}>
+              <ActivityStatisticsPage />
+            </Suspense>
+          } />
           <Route element={<ActivityDetailsPage />} path="/activities/:activityId" />
           <Route element={<ActivitiesPage />} path="*" />
         </Routes>

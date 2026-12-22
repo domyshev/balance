@@ -19,6 +19,7 @@ func (s *Server) registerHealthRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /v1/activity-field-settings", s.requireAuth(http.HandlerFunc(s.handleGetActivityFieldSettings)))
 	mux.Handle("POST /v1/activity-field-settings", s.requireAuth(http.HandlerFunc(s.handleSaveActivityFieldSettings)))
 	mux.Handle("GET /v1/activities", s.requireTokenOrSession(auth.ScopeRead, http.HandlerFunc(s.handleListActivities)))
+	mux.Handle("GET /v1/activities/statistics", s.requireTokenOrSession(auth.ScopeRead, http.HandlerFunc(s.handleActivityStatistics)))
 	mux.Handle("GET /v1/activities/{activityId}", s.requireTokenOrSession(auth.ScopeRead, http.HandlerFunc(s.handleGetActivity)))
 	mux.Handle("GET /v1/activities/{activityId}/laps", s.requireTokenOrSession(auth.ScopeRead, http.HandlerFunc(s.handleListSwimLaps)))
 	mux.Handle("GET /v1/activities/{activityId}/swim-lengths", s.requireTokenOrSession(auth.ScopeRead, http.HandlerFunc(s.handleListSwimLengths)))
@@ -113,6 +114,42 @@ func (s *Server) handleListActivities(w http.ResponseWriter, r *http.Request) {
 		nextCursor = encodeActivityCursor(*next)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": activities, "nextCursor": nextCursor})
+}
+
+func (s *Server) handleActivityStatistics(w http.ResponseWriter, r *http.Request) {
+	repo, ok := s.health.(health.ActivityStatisticsRepository)
+	if !ok {
+		s.serviceUnavailable(w, r)
+		return
+	}
+	query := r.URL.Query()
+	types := query.Get("type")
+	if !validActivityTypeFilter(types) {
+		s.writeError(w, r, http.StatusBadRequest, "invalid_request", "activity type filter is invalid")
+		return
+	}
+	interval := query.Get("interval")
+	if interval == "" {
+		interval = "day"
+	}
+	if interval != "day" && interval != "week" && interval != "month" {
+		s.writeError(w, r, http.StatusBadRequest, "invalid_request", "interval must be day, week, or month")
+		return
+	}
+	timeZone := query.Get("timeZone")
+	if timeZone == "" {
+		timeZone = "UTC"
+	}
+	if _, err := time.LoadLocation(timeZone); err != nil || timeZone == "Local" {
+		s.writeError(w, r, http.StatusBadRequest, "invalid_request", "timeZone must be an IANA time zone")
+		return
+	}
+	items, err := repo.ListActivityStatistics(r.Context(), userFromContext(r.Context()).ID, types, interval, timeZone)
+	if err != nil {
+		s.serviceUnavailable(w, r)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items})
 }
 
 func (s *Server) handleGetActivity(w http.ResponseWriter, r *http.Request) {
