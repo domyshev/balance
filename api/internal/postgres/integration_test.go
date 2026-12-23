@@ -236,7 +236,8 @@ func TestActivityOwnershipAndOfflineRead(t *testing.T) {
 		INSERT INTO activities (user_id, source, external_id, activity_type, name, started_at)
 		VALUES ($1, 'garmin', $2, 'cardio_training', 'Cardio', now()),
 		       ($1, 'garmin', $3, 'yoga', 'Yoga', now()),
-		       ($1, 'garmin', $4, 'elliptical', 'Elliptical', now())`, ownerID, "cardio-"+unique, "other-"+unique, "elliptical-"+unique); err != nil {
+		       ($1, 'garmin', $4, 'elliptical', 'Elliptical', now()),
+		       ($1, 'garmin', $5, 'road_biking', 'Road Cycling', now())`, ownerID, "cardio-"+unique, "other-"+unique, "elliptical-"+unique, "road-"+unique); err != nil {
 		t.Fatal(err)
 	}
 	cardio, _, err := store.ListActivities(ctx, ownerID, "cardio", nil, 20)
@@ -250,6 +251,10 @@ func TestActivityOwnershipAndOfflineRead(t *testing.T) {
 	elliptical, _, err := store.ListActivities(ctx, ownerID, "elliptical", nil, 20)
 	if err != nil || len(elliptical) != 1 || elliptical[0].SourceType != "elliptical" {
 		t.Fatalf("elliptical filter: activities=%+v err=%v", elliptical, err)
+	}
+	cycling, _, err := store.ListActivities(ctx, ownerID, "cycling", nil, 20)
+	if err != nil || len(cycling) != 1 || cycling[0].SourceType != "road_biking" {
+		t.Fatalf("cycling filter: activities=%+v err=%v", cycling, err)
 	}
 	combined, _, err := store.ListActivities(ctx, ownerID, "cardio,swimming", nil, 20)
 	if err != nil || len(combined) != 2 {

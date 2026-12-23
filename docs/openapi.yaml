@@ -72,6 +72,47 @@ paths:
         "200": {description: Current user, content: {application/json: {schema: {$ref: "#/components/schemas/User"}}}}
         "401": {$ref: "#/components/responses/Unauthenticated"}
         "403": {description: Insufficient API token permission or invalid origin}
+  /v1/assistant/history:
+    get:
+      operationId: listAssistantHistory
+      parameters:
+        - {name: before, in: query, schema: {type: string}, description: Opaque cursor for the preceding page.}
+      responses:
+        "200": {description: Owner-scoped turns in chronological order, content: {application/json: {schema: {$ref: "#/components/schemas/AssistantHistory"}}}}
+        "400": {$ref: "#/components/responses/InvalidRequest"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "503": {$ref: "#/components/responses/ServiceUnavailable"}
+  /v1/assistant/turns:
+    post:
+      operationId: startAssistantTurn
+      description: Requires a browser session and allowed origin. Reusing the request ID returns the existing turn without executing it again.
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/AssistantInput"}}}}
+      responses:
+        "202":
+          description: The turn was accepted.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [requestId]
+                properties:
+                  requestId: {type: string, format: uuid}
+        "400": {$ref: "#/components/responses/InvalidRequest"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {$ref: "#/components/responses/InvalidOrigin"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "503": {$ref: "#/components/responses/ServiceUnavailable"}
+  /v1/assistant/turns/{requestId}:
+    get:
+      operationId: getAssistantTurn
+      parameters:
+        - {name: requestId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        "200": {description: State of the current user's turn, content: {application/json: {schema: {$ref: "#/components/schemas/AssistantTurn"}}}}
+        "400": {$ref: "#/components/responses/InvalidRequest"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "503": {$ref: "#/components/responses/ServiceUnavailable"}
   /v1/api-tokens:
     get:
       operationId: listAPITokens
@@ -826,6 +867,30 @@ components:
     Conflict: {description: Operation conflicts with current state, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
     ServiceUnavailable: {description: Service unavailable, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
   schemas:
+    AssistantInput:
+      type: object
+      required: [requestId, message]
+      properties:
+        requestId: {type: string, format: uuid}
+        message: {type: string, minLength: 1, maxLength: 4000}
+        page: {type: string, description: Current Balance route for context.}
+        timeZone: {type: string, description: IANA time zone for relative dates and meal times.}
+    AssistantTurn:
+      type: object
+      required: [requestId, message, state, reply, changedMeals]
+      properties:
+        requestId: {type: string, format: uuid}
+        message: {type: string}
+        state: {type: string, enum: [pending, complete, failed]}
+        reply: {type: [string, "null"]}
+        changedMeals: {type: boolean}
+    AssistantHistory:
+      type: object
+      required: [turns, nextCursor, enabled]
+      properties:
+        turns: {type: array, items: {$ref: "#/components/schemas/AssistantTurn"}}
+        nextCursor: {type: [string, "null"]}
+        enabled: {type: boolean, description: An assistant model is configured.}
     APITokenScope:
       type: string
       enum: [read, "journal:write", "weigh_ins:ingest"]

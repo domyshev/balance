@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/domyshev-labs/health-hub/api/internal/assistant"
 	"github.com/domyshev-labs/health-hub/api/internal/auth"
 	"github.com/domyshev-labs/health-hub/api/internal/health"
 	"github.com/domyshev-labs/health-hub/api/internal/httpapi"
@@ -54,10 +55,40 @@ func TestJournalWithPostgreSQL(t *testing.T) {
 	store := postgres.New(pool)
 	ownerID, ownerCookie := journalSession(t, store, "owner")
 	_, otherCookie := journalSession(t, store, "other")
+	var foreignMealID string
+	model := journalAssistantModel(func(ctx context.Context, prompt string, run func(context.Context, string, json.RawMessage) assistant.ToolResult) (string, error) {
+		if !strings.Contains(prompt, "Active page: /meals") || !strings.Contains(prompt, "Europe/Madrid") {
+			return "", fmt.Errorf("missing Balance page or time zone context")
+		}
+		foreignArguments := fmt.Sprintf(`{"resource":"meal","id":%q}`, foreignMealID)
+		if result := run(ctx, "read_balance", json.RawMessage(foreignArguments)); !strings.Contains(result.Text, "Record not found") {
+			return "", fmt.Errorf("foreign meal was accessible")
+		}
+		if result := run(ctx, "write_weigh_in", json.RawMessage(`{}`)); !strings.Contains(result.Text, "Unknown Balance tool") {
+			return "", fmt.Errorf("tool outside the meal journal was executable")
+		}
+		input := json.RawMessage(`{"meal":{"eatenAt":"2026-12-15T12:00:00+01:00","name":"Assistant lunch","items":[{"quantity":{"amount":1,"unit":"piece"},"food":{"name":"Apple"}}]}}`)
+		result := run(ctx, "save_meal", input)
+		var saved struct {
+			Saved bool
+			ID    string
+		}
+		if err := json.Unmarshal([]byte(result.Text), &saved); err != nil || !saved.Saved || saved.ID == "" {
+			return "", fmt.Errorf("assistant meal was not saved: %s", result.Text)
+		}
+		if repeated := run(ctx, "save_meal", input); repeated.Text != result.Text {
+			return "", fmt.Errorf("repeated tool call created a second meal")
+		}
+		read := run(ctx, "read_balance", json.RawMessage(fmt.Sprintf(`{"resource":"meal","id":%q}`, saved.ID)))
+		if !strings.Contains(read.Text, "Assistant lunch") {
+			return "", fmt.Errorf("assistant meal was not readable")
+		}
+		return "Lunch was saved.", nil
+	})
 	handler := httpapi.NewServer(httpapi.ServerConfig{
 		Auth:   auth.NewService(auth.ServiceConfig{Repository: store}),
 		Health: store, CookieName: "session", AllowedOrigins: map[string]struct{}{"https://health.example": {}},
-		APITokens: store,
+		APITokens: store, AssistantStore: store, AssistantModel: model,
 	}).Handler()
 
 	request := func(method, path, body string, cookie *http.Cookie, bearer string, status int, output any) {
@@ -277,6 +308,42 @@ func TestJournalWithPostgreSQL(t *testing.T) {
 		t.Fatalf("meal totals or time are incorrect: %+v", meal)
 	}
 	request("GET", "/v1/meals/"+meal.ID, "", ownerCookie, "", 404, nil)
+	foreignMealID = meal.ID
+	t.Run("assistant owns its history and only writes meals", func(t *testing.T) {
+		requestID := "22bc32c1-6802-418f-8445-ec329931e379"
+		turnPath := "/v1/assistant/turns/" + requestID
+		body := fmt.Sprintf(`{"requestId":%q,"message":"Log an apple for lunch","page":"/meals","timeZone":"Europe/Madrid"}`, requestID)
+		request("POST", "/v1/assistant/turns", body, nil, mealWriter.Token, 401, nil)
+		request("POST", "/v1/assistant/turns", body, ownerCookie, "", 202, nil)
+		request("POST", "/v1/assistant/turns", body, ownerCookie, "", 202, nil)
+		var turn assistant.Turn
+		deadline := time.Now().Add(5 * time.Second)
+		for {
+			request("GET", turnPath, "", ownerCookie, "", 200, &turn)
+			if turn.State != "pending" || time.Now().After(deadline) {
+				break
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		if turn.State != "complete" || !turn.ChangedMeals || turn.Reply == nil || *turn.Reply != "Lunch was saved." {
+			t.Fatalf("unexpected result: %+v", turn)
+		}
+		request("GET", turnPath, "", otherCookie, "", 404, nil)
+		var transcript struct{ Turns []assistant.Turn }
+		request("GET", "/v1/assistant/history", "", otherCookie, "", 200, &transcript)
+		if len(transcript.Turns) != 0 {
+			t.Fatalf("assistant history crossed accounts: %+v", transcript)
+		}
+		request("GET", "/v1/assistant/history", "", ownerCookie, "", 200, &transcript)
+		if len(transcript.Turns) != 1 || transcript.Turns[0].RequestID != requestID {
+			t.Fatalf("assistant history lost or duplicated the turn: %+v", transcript)
+		}
+		var meals struct{ Items []health.Meal }
+		request("GET", "/v1/meals", "", ownerCookie, "", 200, &meals)
+		if len(meals.Items) != 1 || meals.Items[0].Name != "Assistant lunch" || meals.Items[0].Calories.Complete {
+			t.Fatalf("assistant meal was not saved exactly once with unknown calories: %+v", meals)
+		}
+	})
 	request("DELETE", "/v1/meals/"+meal.ID, "", ownerCookie, "", 404, nil)
 	request("PUT", "/v1/food-catalog/"+carrot.ID, `{"name":"New carrot","shared":true,"energy":{"amount":100,"unit":"g","kcal":65}}`, ownerCookie, "", 200, nil)
 	request("DELETE", "/v1/food-catalog/"+soup.ID, "", ownerCookie, "", 204, nil)
@@ -369,6 +436,13 @@ func TestJournalWithPostgreSQL(t *testing.T) {
 		t.Fatal(err)
 	}
 	request("POST", ingest, measurement, nil, scale.Token, 401, nil)
+}
+
+type journalAssistantModel func(context.Context, string, func(context.Context, string, json.RawMessage) assistant.ToolResult) (string, error)
+
+func (m journalAssistantModel) Reply(ctx context.Context, prompt string, _ []assistant.Turn, _ string, _ []assistant.Tool,
+	run func(context.Context, string, json.RawMessage) assistant.ToolResult) (string, error) {
+	return m(ctx, prompt, run)
 }
 
 func journalSession(t *testing.T, store *postgres.Store, name string) (string, *http.Cookie) {

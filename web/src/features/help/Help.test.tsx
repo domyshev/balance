@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, it, vi } from 'vitest'
 import { Help } from './Help'
@@ -9,10 +9,11 @@ import { apiRequest } from '../../api/client'
 afterEach(() => { vi.clearAllMocks(); sessionStorage.clear() })
 
 it('saves a selected sweet and optional calories', async () => {
-  vi.mocked(apiRequest).mockResolvedValue({ id: '1', note: 'saved', createdAt: '2026-11-13T00:00:00Z' })
+  vi.mocked(apiRequest).mockImplementation(async (_path, init) => init?.method === 'POST'
+    ? { id: '1', note: 'saved', createdAt: '2026-11-13T00:00:00Z' }
+    : { items: [] })
   const user = userEvent.setup()
-  render(<Help userId="user-1" statisticsOpen={false} onCloseStatistics={() => {}} onAddMeal={() => {}} onAddFoodPause={() => {}} />)
-  fireEvent.click(screen.getByRole('button', { name: /^quick actions/i }))
+  render(<Help userId="user-1" statisticsOpen onCloseStatistics={() => {}} />)
   await user.click(screen.getByRole('button', { name: 'Life situations' }))
   expect(screen.queryByLabelText('Calories (optional)')).not.toBeInTheDocument()
   expect(screen.queryByRole('group', { name: 'Choose a sweet' })).not.toBeInTheDocument()
@@ -27,24 +28,23 @@ it('saves a selected sweet and optional calories', async () => {
 })
 
 it('restores the unfinished choice per user and clears it after saving', async () => {
-  vi.mocked(apiRequest).mockResolvedValue({ id: '1', note: 'saved', createdAt: '2026-11-13T00:00:00Z' })
+  vi.mocked(apiRequest).mockImplementation(async (_path, init) => init?.method === 'POST'
+    ? { id: '1', note: 'saved', createdAt: '2026-11-13T00:00:00Z' }
+    : { items: [] })
   const user = userEvent.setup()
-  const first = render(<Help userId="user-1" statisticsOpen={false} onCloseStatistics={() => {}} onAddMeal={() => {}} onAddFoodPause={() => {}} />)
-  fireEvent.click(screen.getByRole('button', { name: /^quick actions/i }))
+  const first = render(<Help userId="user-1" statisticsOpen onCloseStatistics={() => {}} />)
   await user.click(screen.getByRole('button', { name: 'Life situations' }))
   await user.click(screen.getByRole('button', { name: /i want to eat something sweet/i }))
   await user.click(screen.getByRole('button', { name: 'Candy' }))
   await user.type(screen.getByLabelText('Calories (optional)'), '42')
   first.unmount()
-  const second = render(<Help userId="user-1" statisticsOpen={false} onCloseStatistics={() => {}} onAddMeal={() => {}} onAddFoodPause={() => {}} />)
-  fireEvent.click(screen.getByRole('button', { name: /^quick actions/i }))
+  const second = render(<Help userId="user-1" statisticsOpen onCloseStatistics={() => {}} />)
   await user.click(screen.getByRole('button', { name: 'Life situations' }))
   expect(screen.getByLabelText('Calories (optional)')).toHaveValue(42)
   await user.click(screen.getByRole('button', { name: 'Save' }))
   await waitFor(() => expect(sessionStorage.getItem('health:life-situations:user-1')).toBeNull())
   second.unmount()
-  render(<Help userId="user-2" statisticsOpen={false} onCloseStatistics={() => {}} onAddMeal={() => {}} onAddFoodPause={() => {}} />)
-  fireEvent.click(screen.getByRole('button', { name: /^quick actions/i }))
+  render(<Help userId="user-2" statisticsOpen onCloseStatistics={() => {}} />)
   await user.click(screen.getByRole('button', { name: 'Life situations' }))
   expect(screen.getByRole('button', { name: /i want to eat something sweet/i })).toBeInTheDocument()
 })

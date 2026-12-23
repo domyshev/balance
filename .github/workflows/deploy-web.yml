@@ -15,6 +15,7 @@ jobs:
     timeout-minutes: 35
     permissions:
       contents: write
+      packages: read
     services:
       postgres:
         image: postgres:17-alpine
@@ -35,6 +36,8 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '24'
+          registry-url: https://npm.pkg.github.com
+          scope: '@domyshev'
           cache: npm
           cache-dependency-path: web/package-lock.json
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
@@ -46,6 +49,8 @@ jobs:
         with:
           python-version: '3.12'
       - name: Test the application
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.ASSISTANT_PACKAGES_TOKEN || github.token }}
         run: |
           npm ci --prefix web
           npm run check --prefix web
@@ -53,8 +58,10 @@ jobs:
           python -m pip install './importer[test]'
           pytest importer/tests
       - name: Build production images
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.ASSISTANT_PACKAGES_TOKEN || github.token }}
         run: |
-          docker build --build-arg APP_COMMIT="$GITHUB_SHA" --tag "health-hub-api:$GITHUB_SHA" .
+          docker build --secret id=npmrc,src="$NPM_CONFIG_USERCONFIG" --secret id=node_auth_token,env=NODE_AUTH_TOKEN --build-arg APP_COMMIT="$GITHUB_SHA" --tag "health-hub-api:$GITHUB_SHA" .
           docker build --file importer/Dockerfile --build-arg APP_COMMIT="$GITHUB_SHA" --tag "health-hub-importer:$GITHUB_SHA" .
           docker run --rm --entrypoint /bin/sh "health-hub-api:$GITHUB_SHA" -c 'test -x /usr/local/bin/health-hub-migrate && test -s /app/web/deployment.json'
           docker run --rm --entrypoint python "health-hub-importer:$GITHUB_SHA" -c 'import health_hub_garmin.control_cli'

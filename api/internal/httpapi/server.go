@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/domyshev-labs/health-hub/api/internal/assistant"
 	"github.com/domyshev-labs/health-hub/api/internal/auth"
 	"github.com/domyshev-labs/health-hub/api/internal/health"
 	"github.com/domyshev-labs/health-hub/api/internal/importer"
@@ -41,6 +42,9 @@ type ServerConfig struct {
 	TrustedProxies   []netip.Prefix
 	RequestBodyLimit int64
 	APITokens        auth.APITokenRepository
+	AssistantStore   assistant.Repository
+	AssistantModel   assistant.Model
+	AssistantContext context.Context
 }
 
 type Server struct {
@@ -55,6 +59,9 @@ type Server struct {
 	trustedProxies   []netip.Prefix
 	requestBodyLimit int64
 	apiTokens        auth.APITokenRepository
+	assistantStore   assistant.Repository
+	assistantModel   assistant.Model
+	assistantContext context.Context
 	handler          http.Handler
 }
 
@@ -74,6 +81,9 @@ func NewServer(cfg ServerConfig) *Server {
 	if cfg.RequestBodyLimit <= 0 {
 		cfg.RequestBodyLimit = defaultBodyLimit
 	}
+	if cfg.AssistantContext == nil {
+		cfg.AssistantContext = context.Background()
+	}
 	server := &Server{
 		auth:             cfg.Auth,
 		health:           cfg.Health,
@@ -86,6 +96,9 @@ func NewServer(cfg ServerConfig) *Server {
 		trustedProxies:   cfg.TrustedProxies,
 		requestBodyLimit: cfg.RequestBodyLimit,
 		apiTokens:        cfg.APITokens,
+		assistantStore:   cfg.AssistantStore,
+		assistantModel:   cfg.AssistantModel,
+		assistantContext: cfg.AssistantContext,
 	}
 	server.handler = server.routes()
 	return server
@@ -110,6 +123,7 @@ func (s *Server) routes() http.Handler {
 	mux.Handle("DELETE /v1/api-tokens/{id}", s.requireAuth(http.HandlerFunc(s.handleAPITokens)))
 	s.registerHealthRoutes(mux)
 	s.registerJournalRoutes(mux)
+	s.registerAssistantRoutes(mux)
 	return mux
 }
 

@@ -198,8 +198,16 @@ func (s *Store) SaveMeal(ctx context.Context, userID, id string, input health.Me
 		return health.Meal{}, err
 	}
 	defer tx.Rollback(ctx)
+	meal, err := saveMeal(ctx, tx, userID, id, input)
+	if err != nil {
+		return health.Meal{}, err
+	}
+	return meal, tx.Commit(ctx)
+}
 
+func saveMeal(ctx context.Context, tx pgx.Tx, userID, id string, input health.MealInput) (health.Meal, error) {
 	meal := health.Meal{Name: input.Name, EatenAt: input.EatenAt.UTC(), Items: make([]health.Portion, 0, len(input.Items))}
+	var err error
 	if id == "" {
 		err = tx.QueryRow(ctx, `INSERT INTO meals (user_id, eaten_at, name) VALUES ($1, $2, $3) RETURNING id, eaten_at, photo IS NOT NULL`,
 			userID, meal.EatenAt, meal.Name).Scan(&meal.ID, &meal.EatenAt, &meal.HasPhoto)
@@ -247,7 +255,7 @@ func (s *Store) SaveMeal(ctx context.Context, userID, id string, input health.Me
 		meal.Items = append(meal.Items, portion)
 	}
 	meal.Calories = health.SumCalories(meal.Items)
-	return meal, tx.Commit(ctx)
+	return meal, nil
 }
 
 func samePhotoFood(table string) string {

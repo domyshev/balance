@@ -32,6 +32,8 @@ type Config struct {
 	ImporterBaseURL       string
 	ImporterControlSecret string
 	DevelopmentLoginCode  string
+	AssistantAPIKey       string
+	AssistantModel        string
 }
 
 func Load() (Config, error) {
@@ -51,6 +53,11 @@ func Load() (Config, error) {
 		ImporterBaseURL:       strings.TrimRight(strings.TrimSpace(os.Getenv("IMPORTER_BASE_URL")), "/"),
 		ImporterControlSecret: strings.TrimSpace(os.Getenv("IMPORTER_CONTROL_SECRET")),
 		DevelopmentLoginCode:  strings.TrimSpace(os.Getenv("DEV_LOGIN_CODE")),
+		AssistantAPIKey:       strings.TrimSpace(os.Getenv("ASSISTANT_OPENROUTER_API_KEY")),
+		AssistantModel:        strings.TrimSpace(os.Getenv("ASSISTANT_OPENROUTER_MODEL")),
+	}
+	if (cfg.AssistantAPIKey == "") != (cfg.AssistantModel == "") {
+		return Config{}, errors.New("ASSISTANT_OPENROUTER_API_KEY and ASSISTANT_OPENROUTER_MODEL must be configured together")
 	}
 	if cfg.DatabaseURL == "" {
 		return Config{}, errors.New("HEALTH_HUB_DATABASE_URL is required")

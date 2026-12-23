@@ -247,6 +247,7 @@ async function handle(request, response) {
   if (prefix !== 'v1') return failure(response, 404, 'not_found', pathname)
   if (method === 'GET') {
     if (pathname === '/v1/me') return send(response, 200, account)
+    if (pathname === '/v1/assistant/history') return send(response, 200, { enabled: false, turns: [], nextCursor: null })
     if (pathname === '/v1/integrations/garmin') return send(response, 200, { status: 'not_connected' })
     if (pathname === '/v1/api-tokens') return send(response, 200, { items: [] })
     if (pathname === '/v1/activity-field-settings') return send(response, 200, { items: [...activityFields.values()] })

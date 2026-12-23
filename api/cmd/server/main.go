@@ -9,7 +9,9 @@ import (
 	"os/signal"
 	"syscall"
 	"time"
+	_ "time/tzdata"
 
+	"github.com/domyshev-labs/health-hub/api/internal/assistant"
 	"github.com/domyshev-labs/health-hub/api/internal/auth"
 	"github.com/domyshev-labs/health-hub/api/internal/config"
 	emailadapter "github.com/domyshev-labs/health-hub/api/internal/email"
@@ -72,6 +74,10 @@ func main() {
 		importerClient = client
 	}
 
+	var assistantModel assistant.Model
+	if cfg.AssistantAPIKey != "" {
+		assistantModel = assistant.NewOpenRouter(cfg.AssistantAPIKey, cfg.AssistantModel)
+	}
 	handler := httpapi.NewServer(httpapi.ServerConfig{
 		Auth:             authService,
 		Health:           store,
@@ -84,6 +90,9 @@ func main() {
 		TrustedProxies:   cfg.TrustedProxies,
 		RequestBodyLimit: 1 << 20,
 		APITokens:        store,
+		AssistantStore:   store,
+		AssistantModel:   assistantModel,
+		AssistantContext: ctx,
 	}).Handler()
 	if directory := os.Getenv("STATIC_DIR"); directory != "" {
 		handler = httpapi.WithFrontend(directory, handler)

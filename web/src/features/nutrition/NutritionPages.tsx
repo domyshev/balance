@@ -13,7 +13,7 @@ import { ChartRecordsLayout } from '../../components/charts/ChartRecordsLayout'
 import { useRecordView, useChartInterval, useStoredPreference } from '../../components/records/useStoredPreference'
 import { CatalogDetails } from './CatalogDetails'
 import { FoodPhoto } from './FoodPhoto'
-import { FoodPauseDialog, WeighInDialog } from './JournalDialogs'
+import { FoodPauseDialog, MealDialog, WeighInDialog } from './JournalDialogs'
 import { displayDateTime } from './time'
 
 const numbers = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 })
@@ -67,6 +67,7 @@ function MealContent({ meal }: { meal: Meal }) {
 export function MealsPage() {
   const view = useRecordView('meals')
   const [selected, setSelected] = useState<string>()
+  const [adding, setAdding] = useState(false)
   const query = useGetMealsInfiniteQuery(undefined, { refetchOnMountOrArgChange: true })
   const meal = query.currentData?.pages.flatMap((page) => page.items).find(({ id }) => id === selected)
   const columns: RecordColumn<Meal>[] = [
@@ -76,13 +77,17 @@ export function MealsPage() {
     { id: 'items', header: 'Foods', size: 260, render: ({ items }) => items.map(({ food }) => food.name).join(', ') },
   ]
   return <>
-    <Stack direction="row" sx={{ mb: 2 }}><RecordViewToggle settings={view} columns={columns} /></Stack>
+    <Stack direction="row" spacing={1} sx={{ mb: 2, alignItems: 'center' }}>
+      <Button variant="outlined" onClick={() => setAdding(true)}>Add meal</Button>
+      <RecordViewToggle settings={view} columns={columns} />
+    </Stack>
     <RecordViews section="meals" label="Meals" settings={view} query={query} pageItems={journalItems} columns={columns}
       empty={<EmptyJournal>No meals recorded yet.</EmptyJournal>} renderTile={(meal) => <JournalTile>
         <Typography component="h2" variant="h6" sx={{ overflowWrap: 'anywhere' }}>{mealName(meal)}</Typography>
         <MealContent meal={meal} />
       </JournalTile>} />
     {meal && <EntryDetails name={mealName(meal)} onClose={() => setSelected(undefined)}><MealContent meal={meal} /></EntryDetails>}
+    {adding && <MealDialog onClose={() => setAdding(false)} onSaved={() => setAdding(false)} />}
   </>
 }
 
@@ -96,6 +101,7 @@ function durationLabel(start: string, end: string) {
 export function FoodPausesPage() {
   const view = useRecordView('food-pauses')
   const [finishing, setFinishing] = useState<FoodPause>()
+  const [adding, setAdding] = useState(false)
   const query = useGetFoodPausesInfiniteQuery(undefined, { refetchOnMountOrArgChange: true })
   const columns: RecordColumn<FoodPause>[] = [
     { id: 'duration', header: 'Duration', render: ({ startedAt, endedAt }) => endedAt ? durationLabel(startedAt, endedAt) : 'In progress' },
@@ -105,7 +111,10 @@ export function FoodPausesPage() {
     { id: 'actions', header: 'Actions', size: 138, render: (pause) => !pause.endedAt && <Button size="small" onClick={() => setFinishing(pause)}>Finish pause</Button> },
   ]
   return <>
-    <Stack direction="row" sx={{ mb: 2 }}><RecordViewToggle settings={view} columns={columns} /></Stack>
+    <Stack direction="row" spacing={1} sx={{ mb: 2, alignItems: 'center' }}>
+      <Button variant="outlined" onClick={() => setAdding(true)}>Add food pause</Button>
+      <RecordViewToggle settings={view} columns={columns} />
+    </Stack>
     <RecordViews section="food-pauses" label="Food pauses" settings={view} query={query} pageItems={journalItems} columns={columns}
       empty={<EmptyJournal>No food pauses recorded yet.</EmptyJournal>} renderTile={(pause) => <JournalTile>
         <Typography component="h2" variant="h6">{pause.endedAt ? durationLabel(pause.startedAt, pause.endedAt) : 'In progress'}</Typography>
@@ -121,6 +130,7 @@ export function FoodPausesPage() {
         {!pause.endedAt && <Box sx={{ mt: 1 }}><Button size="small" onClick={() => setFinishing(pause)}>Finish pause</Button></Box>}
       </JournalTile>} />
     {finishing && <FoodPauseDialog record={finishing} onClose={() => setFinishing(undefined)} onSaved={() => setFinishing(undefined)} />}
+    {adding && <FoodPauseDialog onClose={() => setAdding(false)} onSaved={() => setAdding(false)} />}
   </>
 }
 

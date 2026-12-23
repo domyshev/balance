@@ -42,6 +42,10 @@ async function mockBaseApi(page: Page, authenticated = true) {
       await fulfill(route, { items: [], nextCursor: '' })
       return
     }
+    if (url.pathname === '/v1/assistant/history') {
+      await fulfill(route, { enabled: false, turns: [], nextCursor: null })
+      return
+    }
     if (url.pathname === '/v1/integrations/garmin') {
       await fulfill(route, { status: 'not_connected' })
       return
@@ -204,13 +208,13 @@ test('theme choice persists after reload', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Light theme' })).toHaveAttribute('aria-pressed', 'true')
 })
 
-test('activity filters and the quick actions button work in both themes', async ({ page }, testInfo) => {
+test('activity filters and the assistant work in both themes', async ({ page }, testInfo) => {
   await mockBaseApi(page)
   await page.goto('/')
-  const help = page.getByRole('button', { name: 'Quick actions. Drag to move' })
-  const helpSize = testInfo.project.name.includes('mobile') ? '56px' : '46px'
-  await expect(help).toHaveCSS('width', helpSize)
-  await expect(help).toHaveCSS('height', helpSize)
+  const assistant = page.getByRole('button', { name: 'AI assistant' })
+  const size = testInfo.project.name.includes('mobile') ? '56px' : '48px'
+  await expect(assistant).toHaveCSS('width', size)
+  await expect(assistant).toHaveCSS('height', size)
   await expect(page.getByText('A focused record of every imported workout.')).toHaveCount(0)
   await page.getByRole('button', { name: 'Running', exact: true }).click()
   await page.getByRole('button', { name: 'Swimming', exact: true }).click()
@@ -225,34 +229,52 @@ test('activity filters and the quick actions button work in both themes', async 
     await page.keyboard.press('Escape')
     await expect(page.locator('.MuiMenu-root')).toHaveCount(0)
     await page.mouse.move(0, 0)
-    await help.focus()
+    await assistant.focus()
     await expect(page.getByRole('tooltip')).toHaveCount(0)
     const results = await new AxeBuilder({ page }).analyze()
     expect(results.violations).toEqual([])
-    await help.focus()
-    await expect(help).toHaveCSS('outline-style', 'solid')
-    await expect(help).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+    await assistant.focus()
     await page.screenshot({ path: testInfo.outputPath(`${theme.toLowerCase()}-dashboard.png`), animations: 'disabled' })
     expect(await page.evaluate('document.documentElement.scrollWidth <= window.innerWidth')).toBe(true)
   }
-  await help.click()
-  await expect(page.getByRole('dialog')).toBeVisible()
+  await assistant.click()
+  await expect(page.getByRole('dialog', { name: 'Balance Assistant' })).toBeVisible()
 })
 
-test('quick actions button uses the requested size and stays within the viewport when moved', async ({ page }, testInfo) => {
+test('assistant sends the current page and refreshes the meal journal after a saved turn', async ({ page }) => {
   await mockBaseApi(page)
-  await page.goto('/')
-  const button = page.getByRole('button', { name: /^quick actions/i })
-  const box = await button.boundingBox()
-  expect(box).not.toBeNull()
-  const mobile = testInfo.project.name.includes('mobile')
-  expect(box!.width).toBe(mobile ? 56 : 46)
-  expect(box!.height).toBe(mobile ? 56 : 46)
-  expect(page.viewportSize()!.width - box!.x - box!.width).toBe(16)
-  await button.focus()
-  await page.keyboard.press('ArrowRight')
-  const moved = await button.boundingBox()
-  expect(moved!.x + moved!.width).toBeLessThanOrEqual(page.viewportSize()!.width)
+  type Turn = components['schemas']['AssistantTurn']
+  let turn: Turn | undefined
+  let records: unknown[] = []
+  await page.route('**/v1/meals?**', (route) => fulfill(route, { items: records }))
+  await page.route('**/v1/assistant/history', (route) => fulfill(route, { turns: turn ? [turn] : [], nextCursor: null, enabled: true }))
+  await page.route('**/v1/assistant/turns', async (route) => {
+    const request = route.request().postDataJSON() as components['schemas']['AssistantInput']
+    expect(request.page).toBe('/meals')
+    expect(request.timeZone).toBeTruthy()
+    turn = { requestId: request.requestId, message: request.message, state: 'pending', reply: null, changedMeals: false }
+    await fulfill(route, { requestId: turn.requestId }, 202)
+  })
+  await page.route('**/v1/assistant/turns/*', async (route) => {
+    if (!turn) throw new Error('No chat turn was accepted')
+    turn = { ...turn, state: 'complete', reply: 'Saved your lunch.', changedMeals: true }
+    records = [{ id: 'lunch', name: 'Lunch from chat', eatenAt: '2026-12-21T12:30:00Z', calories: { knownKcal: 125, complete: true }, items: [] }]
+    await fulfill(route, turn)
+  })
+  await page.goto('/meals')
+  await expect(page.getByText('No meals recorded yet.')).toBeVisible()
+  const launch = page.getByRole('button', { name: 'AI assistant' })
+  await launch.click()
+  const dialog = page.getByRole('dialog', { name: 'Balance Assistant' })
+  await expect(dialog.getByText(/OpenRouter processes/)).toBeVisible()
+  await dialog.getByRole('textbox', { name: 'Message AI' }).fill('Log my lunch')
+  await dialog.getByRole('button', { name: 'Send' }).click()
+  await expect(dialog.getByText('Saved your lunch.')).toBeVisible()
+  await dialog.getByRole('button', { name: 'Close assistant' }).click()
+  await expect(launch).toBeFocused()
+  await expect(page.getByRole('heading', { name: 'Lunch from chat' })).toBeVisible()
+  await launch.click()
+  await expect(dialog.getByText('Saved your lunch.')).toBeVisible()
 })
 
 test('section icons open the catalog and mark the active page', async ({ page }, testInfo) => {
@@ -295,39 +317,6 @@ test('activity icons have no background and follow the selected theme', async ({
   await expect(icon).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
 })
 
-test('quick actions use a transparent plus and retain the Life situations illustration', async ({ page }) => {
-  await mockBaseApi(page)
-  await page.goto('/')
-  const fab = page.getByRole('button', { name: /^quick actions/i })
-  await expect(fab).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
-  await expect(fab.locator('.quick-plus')).toBeVisible()
-  await fab.click()
-  const popover = page.locator('#quick-actions-popover')
-  await expect(popover).toBeVisible()
-  const fabBox = await fab.boundingBox()
-  const popoverBox = await popover.boundingBox()
-  const arrowBox = await popover.locator('.help-arrow').boundingBox()
-  expect(popoverBox!.y + popoverBox!.height).toBeLessThan(fabBox!.y)
-  expect(Math.abs(arrowBox!.x + arrowBox!.width / 2 - (fabBox!.x + fabBox!.width / 2))).toBeLessThan(2)
-  await expect(popover.getByRole('button')).toHaveText(['Add meal', 'Add food pause', 'Life situations'])
-  await popover.getByRole('button', { name: 'Life situations' }).click()
-  const picture = page.getByRole('button', { name: 'I want to eat something sweet' })
-  const box = await picture.boundingBox()
-  expect(box?.width).toBe(box?.height)
-  await expect(picture.locator('img')).toHaveCSS('filter', 'none')
-  await picture.click()
-  await expect(page.getByRole('group', { name: 'Choose a sweet' })).toBeVisible()
-  await page.keyboard.press('Escape')
-  await expect(popover).not.toBeVisible()
-  await expect(fab).toBeFocused()
-  for (let i = 0; i < 50; i += 1) await page.keyboard.press('ArrowUp')
-  await page.keyboard.press('Enter')
-  await expect(popover).toBeVisible()
-  const movedFab = await fab.boundingBox()
-  const movedPopover = await popover.boundingBox()
-  expect(movedPopover!.y).toBeGreaterThan(movedFab!.y + movedFab!.height)
-})
-
 test('back and close controls brighten on hover without a background', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name.includes('mobile'), 'hover is tested with a pointer')
   await mockBaseApi(page)
@@ -361,9 +350,9 @@ test('Life situations restores an unfinished choice within the tab', async ({ pa
     } else await fulfill(route, { items: [] })
   })
   await page.goto('/')
-  const fab = page.getByRole('button', { name: /^quick actions/i })
-  await fab.click()
-  await page.getByRole('button', { name: 'Life situations' }).click()
+  const help = page.getByRole('button', { name: 'Help statistics', exact: true })
+  await help.click()
+  await page.getByRole('button', { name: 'Life situations', exact: true }).click()
   const intro = page.getByRole('button', { name: 'I want to eat something sweet' })
   await expect(intro).toHaveCSS('border-radius', '0px')
   await expect(intro).toHaveCSS('border-width', '0px')
@@ -376,16 +365,15 @@ test('Life situations restores an unfinished choice within the tab', async ({ pa
   await expect(choices.getByRole('button', { name: 'Candy', exact: true })).toHaveCSS('border-radius', '0px')
   await choices.getByRole('button', { name: 'Candy', exact: true }).click()
   await page.getByLabel('Calories (optional)').fill('42')
-  await fab.click()
+  await page.getByRole('button', { name: 'Close life situations' }).click()
   await expect(page.getByRole('dialog', { name: 'Life situations' })).toHaveCount(0)
   await page.reload()
-  await page.getByRole('button', { name: /^quick actions/i }).click()
-  await page.getByRole('button', { name: 'Life situations' }).click()
+  await help.click()
+  await page.getByRole('button', { name: 'Life situations', exact: true }).click()
   await expect(page.getByLabel('Calories (optional)')).toHaveValue('42')
   await page.getByRole('button', { name: 'Save' }).click()
   await expect.poll(() => savedNote).toBe('Wanted to eat: Candy · 42 kcal')
-  await page.getByRole('button', { name: /^quick actions/i }).click()
-  await page.getByRole('button', { name: 'Life situations' }).click()
+  await page.getByRole('button', { name: 'Life situations', exact: true }).click()
   await expect(page.getByRole('button', { name: 'I want to eat something sweet' })).toBeVisible()
 })
 
@@ -393,8 +381,8 @@ test('touch shows image tooltips until the finger is lifted', async ({ page }, t
   test.skip(!testInfo.project.name.includes('mobile'), 'touch-specific flow')
   await mockBaseApi(page)
   await page.goto('/')
-  await page.getByRole('button', { name: /^quick actions/i }).tap()
-  await page.getByRole('button', { name: 'Life situations' }).tap()
+  await page.getByRole('button', { name: 'Help statistics', exact: true }).tap()
+  await page.getByRole('button', { name: 'Life situations', exact: true }).tap()
   const touch = await page.context().newCDPSession(page)
   async function hold(locator: ReturnType<typeof page.getByRole>) {
     const box = await locator.boundingBox()
@@ -451,9 +439,7 @@ test('records a meal and a food pause, then opens the food catalog', async ({ pa
     ] })
   })
 
-  await page.goto('/')
-  const quickActions = page.getByRole('button', { name: /^quick actions/i })
-  await quickActions.click()
+  await page.goto('/meals')
   await page.getByRole('button', { name: 'Add meal' }).click()
   const mealDialog = page.getByRole('dialog', { name: 'Add meal' })
   await mealDialog.getByLabel('Meal name (optional)').fill('Breakfast')
@@ -470,7 +456,7 @@ test('records a meal and a food pause, then opens the food catalog', async ({ pa
   await expect(page.getByRole('heading', { name: 'Breakfast' })).toBeVisible()
   await expect(page.getByText('89 kcal', { exact: true })).toBeVisible()
 
-  await quickActions.click()
+  await page.getByRole('link', { name: 'Food pauses' }).click()
   await page.getByRole('button', { name: 'Add food pause' }).click()
   const pauseDialog = page.getByRole('dialog', { name: 'Add food pause' })
   await pauseDialog.getByRole('combobox', { name: 'Time zone' }).fill('Madrid')
@@ -674,7 +660,6 @@ test('starts a food pause without an end and finishes it later', async ({ page }
   })
 
   await page.goto('/food-pauses')
-  await page.getByRole('button', { name: /^quick actions/i }).click()
   await page.getByRole('button', { name: 'Add food pause' }).click()
   const add = page.getByRole('dialog', { name: 'Add food pause' })
   await add.getByRole('combobox', { name: 'Time zone' }).fill('Madrid')

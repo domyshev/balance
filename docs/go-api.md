@@ -54,8 +54,15 @@ Optional API settings:
 - `APP_ENV`, default `development`.
 - `COOKIE_SECURE`, default `true`; production refuses `false`.
 - `TRUSTED_PROXY_CIDRS`: comma-separated networks whose forwarded client address headers are trusted.
+- `ASSISTANT_OPENROUTER_API_KEY` and `ASSISTANT_OPENROUTER_MODEL`: enable the Balance assistant when both are set. Use a tool-capable OpenRouter model. Reading saved food photos also requires image input support.
 
 The production cookie is named `__Host-health_hub_session` and is Secure, HttpOnly, SameSite=Lax, scoped to `/`, and has no Domain attribute. State-changing authenticated requests require an allowed `Origin` header.
+
+## Balance assistant
+
+The dashboard uses `@domyshev/assistant-chat` for the conversation and sends the current page and time zone with each message. The Go API stores conversation history by user in PostgreSQL. Sending a turn passes the message, recent conversation, and the records retrieved through tool calls to OpenRouter and its selected model provider. Supply the API key through the deployment secret store.
+
+The assistant can read the current user's Balance records and food catalog entries available to that user, including saved food photos. It can add and edit meals through the journal's normal validation and storage. Access to the Garmin importer, credentials, and raw activity files stays with their existing components. The assistant has no tool for writes outside the meal journal.
 
 ## Passwordless login
 

@@ -51,6 +51,8 @@ The browser client uses only same-origin `/v1` requests with the API-managed Htt
 
 See [`web/README.md`](web/README.md) for development, tests, browser-storage boundaries, production builds, and the current theme-source limitation.
 
+The [Balance assistant](docs/go-api.md#balance-assistant) can answer questions about the signed-in user's records and save meals from chat.
+
 ## Quick test
 
 ```bash

@@ -4,10 +4,13 @@ React 19 personal dashboard for the Go API. The application uses only same-origi
 
 ## Development
 
-Prerequisites: Node.js 20.19 or newer and npm.
+Prerequisites: Node.js 20.19 or newer and npm. The web build uses the private
+`@domyshev/assistant-chat` package from GitHub Packages. Authenticate npm with a
+classic personal access token that has `read:packages` and access to the package.
 
 ```bash
 cd web
+npm login --scope=@domyshev --auth-type=legacy --registry=https://npm.pkg.github.com
 npm ci
 npm run generate:api
 ```
@@ -25,7 +28,8 @@ The email-only route is available through the local mock frontend. The productio
 API still requires a one-time email code. The mock uses one shared synthetic
 dataset and clears its changes on restart. It supports activities and statistics, journal, weigh-ins,
 catalog, photo attachments and help notes. Garmin and token issuance require
-the real API.
+the real API. The assistant uses a configured Go API and shows as unavailable
+in the mock frontend.
 
 Production API mode forwards requests to `https://balance.domyshev.com`,
 including actions that modify account data. The header shows the selected API.
@@ -71,6 +75,15 @@ npm run check
 ```
 
 Serve `web/dist/` from the same HTTPS origin as the Go API. Requests to `/v1` and `/health` must be reverse-proxied to the API. The example `deploy/nginx/health-hub.conf` includes SPA fallback and conservative static-asset caching.
+
+Grant the Balance repository's Actions workflow read access to the Assistant
+Chat package, or set `ASSISTANT_PACKAGES_TOKEN` to a package read token in the
+repository's Actions secrets. For a local image build from the repository root,
+pass your authenticated npm configuration as a BuildKit secret.
+
+```bash
+docker build --secret id=npmrc,src="$HOME/.npmrc" .
+```
 
 ## Theme status
 

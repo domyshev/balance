@@ -1,8 +1,9 @@
 FROM node:24-alpine AS web
 WORKDIR /build/web
-COPY web/package*.json ./
+COPY web/.npmrc web/package*.json ./
 COPY web/npm-vendor ./npm-vendor
-RUN npm ci
+RUN --mount=type=secret,id=npmrc,target=/root/.npmrc,required=true \
+    --mount=type=secret,id=node_auth_token,env=NODE_AUTH_TOKEN npm ci
 COPY web/ ./
 RUN npm run build
 ARG APP_COMMIT

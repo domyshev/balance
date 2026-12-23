@@ -1,7 +1,7 @@
 import { formatDateTime } from '../dateFormat'
 import { useEffect, useRef, useState } from 'react'
 import { useDispatch } from 'react-redux'
-import { Link as RouterLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
+import { Link as RouterLink, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import GarminIcon from '@mui/icons-material/WatchRounded'
 import LogoutRounded from '@mui/icons-material/LogoutRounded'
 import MenuRounded from '@mui/icons-material/MenuRounded'
@@ -53,10 +53,10 @@ import {
   type User,
 } from '../api/healthApi'
 import { ActivitiesPage } from '../features/activities/ActivitiesPage'
+import { BalanceAssistant } from '../features/assistant/BalanceAssistant'
 import { ApiTokensDialog } from '../features/apiTokens/ApiTokensDialog'
 import { ActivityDetailsPage } from '../features/activities/ActivityDetailsPage'
 import { GarminDrawer } from '../features/garmin/GarminDrawer'
-import { FoodPauseDialog, MealDialog } from '../features/nutrition/JournalDialogs'
 import { FoodCatalogPage, FoodPausesPage, MealsPage, WeighInsPage } from '../features/nutrition/NutritionPages'
 import type { AppDispatch } from '../store'
 import { resetUiState } from '../store'
@@ -92,15 +92,8 @@ function useDocumentVisible() {
 export function AppShell({ user, onLoggedOut }: AppShellProps) {
   const dispatch = useDispatch<AppDispatch>()
   const { pathname, key: locationKey } = useLocation()
-  const navigate = useNavigate()
   const section = sections.find(({ path }) => path === pathname) ?? sections[0]
   const activityDetails = pathname.startsWith('/activities/')
-  const [journalDialog, setJournalDialog] = useState<'meal' | 'pause' | null>(null)
-
-  function finishJournalEntry(path: string) {
-    setJournalDialog(null)
-    void navigate(path)
-  }
   const [deployedAt, setDeployedAt] = useState<string>()
   const { mode, setMode } = useThemeMode()
   const completedRunRef = useRef<string | undefined>(undefined)
@@ -329,9 +322,8 @@ export function AppShell({ user, onLoggedOut }: AppShellProps) {
           <Route element={<ActivitiesPage />} path="*" />
         </Routes>
       </Box>
-      <Help key={user.id} userId={user.id} statisticsOpen={helpStatisticsOpen} onAddMeal={() => setJournalDialog('meal')} onAddFoodPause={() => setJournalDialog('pause')} onCloseStatistics={() => setHelpStatisticsOpen(false)} />
-      {journalDialog === 'meal' && <MealDialog onClose={() => setJournalDialog(null)} onSaved={() => finishJournalEntry('/meals')} />}
-      {journalDialog === 'pause' && <FoodPauseDialog onClose={() => setJournalDialog(null)} onSaved={() => finishJournalEntry('/food-pauses')} />}
+      <BalanceAssistant key={`assistant:${user.id}`} />
+      <Help key={`help:${user.id}`} userId={user.id} statisticsOpen={helpStatisticsOpen} onCloseStatistics={() => setHelpStatisticsOpen(false)} />
       <GarminDrawer onClose={() => setDrawerOpen(false)} open={drawerOpen} />
       <Box aria-live="polite" sx={{ height: 0, overflow: 'hidden' }}>{syncLabel}</Box>
     </Box>
